@@ -1,0 +1,23 @@
+# Supernove 1.5 - servizio per NAS UGREEN (app Docker -> Progetto -> Crea)
+# © 2026 Edoardo Battistel
+services:
+  supernove:
+    image: python:3.12
+    container_name: supernove
+    restart: unless-stopped
+    command: ["bash", "/dati/programma/avvia.sh"]
+    volumes:
+      - "/volume1/Ugreen NAS/Supernove:/dati"
+    environment:
+      - TZ=Europe/Rome
+    # --- per non rallentare il NAS: passa quasi tutto il tempo ad aspettare gli archivi ---
+    cpus: 0.5              # mezzo thread su 8 (Exoplanet 4 + Einstein@Home 2 + Variable Star 1 + questo)
+    cpu_shares: 2
+    mem_limit: 2g              # 1.4: con 1 GB il NAS chiudeva il container sulle galassie con molti dati ZTF
+    blkio_config:
+      weight: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below, and credit the data providers listed in README.md."
+title: "Supernova Hunter (Supernove): look for never-reported supernovae in Pan-STARRS1 and ZTF archives around nearby galaxies"
+authors:
+  - family-names: Battistel
+    given-names: Edoardo
+version: "1.5"
+date-released: 2026-11-13
+license: BSD-3-Clause
+repository-code: "https://github.com/EDOKILLER/supernova-hunter"
+keywords:
+  - supernovae
+  - transients
+  - Pan-STARRS
+  - ZTF
+  - TNS

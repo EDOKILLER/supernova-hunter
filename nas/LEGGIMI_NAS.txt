@@ -1,0 +1,135 @@
+SUPERNOVE 1.5 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
+=======================================================
+© 2026 Edoardo Battistel
+
+Cerca supernove MAI SEGNALATE negli archivi pubblici, attorno alle galassie
+vicine (fino a ~85 Mpc), una galassia dopo l'altra:
+  - Pan-STARRS1 (2010-2014): sorgenti viste per qualche settimana o mese e
+    assenti nelle altre notti in cui la zona era osservata;
+  - ZTF (dal 2018): un unico aumento di luce temporaneo sopra una sorgente
+    già catalogata (per ZTF vede solo le supernove sopra un nucleo o una
+    regione luminosa della galassia: la fonte principale è Pan-STARRS);
+  - controlli: luminosità da supernova alla distanza della galassia, stelle
+    della Via Lattea scartate con Gaia, posizione nucleare segnalata;
+  - controllo dei doppioni su TNS (se inserisci i tuoi dati TNS, punto 5).
+Priorità minima: mezzo thread su 8 e al massimo 2 GB di RAM (passa quasi
+tutto il tempo ad aspettare gli archivi). Se manca Internet aspetta e
+riprova; dopo un riavvio riparte dalla galassia a cui era arrivato.
+
+NOVITÀ DELLA 1.5 (13 novembre 2026, dopo 2.155 galassie)
+  - La 1.4 ha ritrovato da sola 26 supernove note (SN 2012aw, 2013dy,
+    2013df, 2011by, 2014G...). Ma i 3 migliori candidati "nuovi" erano
+    supernove del 2011-2013 note solo come "PSN" della CBAT, che TNS non ha:
+    ora si controllano anche gli elenchi "Bright Supernovae" 2008-2015
+    (rochesterastronomy.org, copia in storiche.csv) e i candidati già
+    trovati vengono ricontrollati all'avvio ("GIÀ NOTA").
+  - 42 dei 61 candidati ZTF nuovi cadevano a dic 2019, gen 2020, dic 2020:
+    dati ZTF difettosi. Ora un candidato ZTF viene scartato se nello stesso
+    periodo si accendono anche altre sorgenti del campo, e nella pagina i
+    candidati ZTF delle settimane affollate sono in grigio ("PERIODO ZTF
+    SOSPETTO").
+  AGGIORNARE DALLA 1.4 (NON si cancella niente, riparte da dove era):
+  app Docker -> Progetto supernove -> Ferma; sostituisci
+  programma/motore_sn.py e programma/servizio_sn.py; Avvia.
+
+NOVITÀ DELLA 1.4 (10 novembre 2026, dopo 3 giorni sul NAS)
+  - Quasi tutti i 50 candidati della 1.3 erano pezzi di galassie luminose
+    (NGC4631, NGC4258, Sombrero, NGC5195) misurati in modo diverso a ogni
+    posa. Nuove regole: le due pose della stessa ora devono concordare; dopo
+    150 giorni la sorgente deve essere ben più debole; niente riaccensioni;
+    3 sorgenti comparse la stessa notte nella stessa galassia = posa
+    difettosa; sorgenti vicine comparse insieme = struttura della galassia.
+    SN 2012aw passa ancora tutte le regole.
+  - Se IRSA (ZTF) non risponde, la galassia si fa solo con Pan-STARRS e va
+    in ztf_saltate.txt (la 1.3 è rimasta ferma 2 giorni su UGC03303).
+  - Meno memoria (legge solo le colonne utili) e limite del container 2 GB
+    (dal 9/11 il NAS chiudeva il container ogni 5 minuti). Se il servizio
+    si interrompe 3 volte sulla stessa galassia, la salta.
+  AGGIORNARE DALLA 1.3: app Docker -> Progetto supernove -> Ferma; nel
+  progetto modifica docker-compose.yml: mem_limit da 1g a 2g; nella cartella
+  Supernove cancella candidati.csv, la cartella candidati, galassie_fatte.txt,
+  riassunto_galassie.csv, risultati.html e in_corso.txt se c'è (NON
+  galassie.csv e NON programma/_python); sostituisci programma/motore_sn.py
+  e programma/servizio_sn.py; Avvia (o Distribuisci).
+
+NOVITÀ DELLA 1.3 (7 novembre 2026, dopo i primi minuti sul NAS)
+  Scarta i falsi allarmi di Pan-STARRS trovati in NGC 3109: misure corrotte
+  (una "magnitudine 5,8" a 18 minuti da una 21,3) e sorgenti al limite di
+  rivelazione viste per caso. Ora una misura più brillante di 12 o in
+  disaccordo di oltre 3 mag con un'altra della stessa ora viene ignorata, e la
+  sorgente deve essere vista in almeno 2 notti ben sopra il limite.
+  AGGIORNARE DALLA 1.2: app Docker -> Progetto supernove -> Ferma; nella
+  cartella Supernove cancella candidati.csv, la cartella candidati,
+  galassie_fatte.txt, riassunto_galassie.csv e risultati.html (NON
+  galassie.csv e NON la cartella programma/_python); sostituisci
+  programma/motore_sn.py e programma/servizio_sn.py; Avvia.
+
+NOVITÀ DELLA 1.2 (7 novembre 2026)
+  - Almeno 8 secondi tra due ricerche su TNS (con la 1.1 TNS rispondeva
+    "troppe richieste" se arrivavano 3 ricerche in un secondo).
+  - Diagnosi 1.1 sul PC superata: SN 2012aw ritrovata in Pan-STARRS (ultima
+    notte senza: 13/3/2012, scoperta ufficiale 16/3/2012), il candidato ZTF
+    vicino a M101 riconosciuto da TNS come SN 2023ixf.
+
+NOVITÀ DELLA 1.1 (7 novembre 2026, dopo la diagnosi sul PC)
+  - Ritrova SN 2012aw (M95) nei dati veri di Pan-STARRS: le supernove vicine
+    restano visibili fino a 2-3 anni (prima il limite era 700 giorni) e le
+    notti con misure saturate non contano più come "notti senza supernova".
+  - Due sorgenti vicine che si accendono insieme (luce di un transiente molto
+    luminoso lì accanto, come SN 2023ixf in M101) = un solo evento, segnato
+    "POSIZIONE INCERTA".
+  - Controllo dei doppioni su TNS anche senza account (ricerca pubblica),
+    entro 10" (15" per ZTF).
+
+1. COPIA I FILE SUL NAS
+-----------------------
+  Nella cartella condivisa "Ugreen NAS" crea  Supernove/programma
+  e copiaci i 4 file della cartella "nas":
+      servizio_sn.py  motore_sn.py  avvia.sh  requisiti.txt
+
+2. CREA IL PROGETTO NELL'APP DOCKER
+-----------------------------------
+  App Docker -> Progetto -> Crea, nome: supernove
+  Incolla docker-compose.yml (il percorso è già "/volume1/Ugreen NAS/Supernove")
+  e Distribuisci. Al primo avvio installa le librerie (2-5 minuti), poi
+  costruisce l'elenco delle galassie da HyperLEDA (24 righe "AR 00h ... 23h").
+  Nel Registro del container poi compaiono le galassie esaminate e gli
+  eventuali "CANDIDATO ...".
+
+3. GUARDA I RISULTATI (dal PC, dal telefono o dal tablet)
+---------------------------------------------------------
+  Nella cartella Supernove apri  risultati.html  con un doppio clic.
+  I candidati sono in ordine di QUALITÀ; quelli già in TNS sono in grigio.
+  Altri file:
+    candidati/<nome>/curva.png        curva di luce + immagine di oggi (Legacy Survey)
+    candidati/<nome>/tns_report.txt   i campi del modulo TNS, in inglese
+    candidati/<nome>/fotometria.csv   le misure
+    candidati.csv                     tutti i candidati
+    riassunto_galassie.csv            ogni galassia esaminata
+    registro.txt                      cronologia
+    servizio_attivo.json              stato e giorni stimati alla fine
+
+4. PRIMA DI SEGNALARE UN CANDIDATO A TNS
+----------------------------------------
+  1) "Cerca su TNS": non ci deve essere nessun oggetto entro 10-15".
+  2) "Immagini Pan-STARRS": nelle pose delle notti della curva la sorgente
+     c'è, nelle altre no (attenzione a riflessi e stelle luminose vicine).
+  3) "Legacy Survey": oggi in quel punto non ci deve essere una stella.
+  4) Su https://www.wis-tns.org (con il tuo account) -> "Report AT":
+     copia i campi da tns_report.txt. Una segnalazione al giorno,
+     partendo dalla qualità più alta.
+  (L'invio automatico con il bot arriverà in una versione successiva,
+   dopo le prove sul sito di prova sandbox.wis-tns.org.)
+
+5. OPZIONI (sn_config.json nella cartella Supernove)
+----------------------------------------------------
+  "vel_max": 6000        galassie fino a 6000 km/s (~85 Mpc)
+  "logd25_min": 1.0      solo galassie di almeno 1 primo d'arco
+  "ps1", "ztf": true     fonti da usare
+  "tns_user_id", "tns_user_name"   dal tuo profilo TNS: facoltativi, il
+                         controllo dei doppioni funziona anche senza
+                         (ricerca pubblica, "tns_senza_account": true)
+  "tns_bot_id", "tns_bot_name", "tns_api_key"   in alternativa, i dati del bot
+  Dopo una modifica: app Docker -> Container -> supernove -> Riavvia.
+  Per allargare la ricerca a galassie più lontane: aumenta vel_max,
+  cancella galassie.csv e riavvia (le galassie già fatte non si ripetono).

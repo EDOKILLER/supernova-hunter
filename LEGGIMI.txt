@@ -1,0 +1,22 @@
+SUPERNOVE 1.5
+=============
+© 2026 Edoardo Battistel
+
+Cerca supernove dimenticate (mai segnalate) negli archivi Pan-STARRS1 e ZTF,
+attorno alle galassie vicine. Gira sul NAS: istruzioni in nas/LEGGIMI_NAS.txt.
+
+PRIMA DI METTERLO SUL NAS - DUE PROVE SUL PC
+--------------------------------------------
+  cd ~/Claude/Astropy/programma_supernove/versione_1.5/nas
+
+  1) Prova senza rete (dati simulati, pochi secondi):
+       python3 servizio_sn.py --prova
+     Deve finire con "PROVA SUPERATA".
+
+  2) Diagnosi con la rete su supernove note (1-3 minuti):
+       python3 servizio_sn.py --diagnosi
+     Cerca SN 2012aw in M95 nei dati Pan-STARRS e SN 2023ixf in M101 in ZTF (deve risultare già in TNS),
+     e prova HyperLEDA, Gaia, TNS, Bright Supernovae e Legacy Survey.
+     Scrive diagnosi_risultato.txt nella cartella nas: scrivi «fatto» nella chat Supernove.
+
+Servono numpy e matplotlib (sul PC ci sono già se funzionano gli altri programmi).
