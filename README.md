@@ -13,11 +13,16 @@ A low-priority Docker service that goes through nearby galaxies (up to ~85 Mpc) 
 
 ## Tested on real data
 
-Version 1.4 rediscovered 26 known supernovae on its own (SN 2012aw, 2013dy, 2013df, 2011by, 2014G…).
+* Version 1.4 rediscovered 26 known supernovae on its own (SN 2012aw, 2013dy, 2013df, 2011by, 2014G…).
+* The full 1.5 run (8,267 galaxies up to ~85 Mpc, finished 2026-11-23) produced 2,550 candidates and rediscovered **185 known supernovae** in the right year. Most of the other candidates are artefacts; the share of real supernovae rises sharply with the number of nights of detection (7 % with ≥2 nights, 67 % with ≥5, 86 % with ≥6).
+
+### Example: AT 2011kr
+
+The first new transient found with this program: **[AT 2011kr](https://www.wis-tns.org/object/2011kr)** in PGC 16241, seen by Pan-STARRS1 on 7 nights in 2011–2012 (plateau then decline, M ≈ −14.3), reported to the Transient Name Server on 2026-12-07. Light curve, photometry and all the checks are in [`examples/AT2011kr`](examples/AT2011kr/).
 
 > **Language note.** The interface is in **Italian** (large, adjustable text); plots, PDF/PNG cards and scientific output are in **English**. Code comments are in Italian. The original Italian guide is [`LEGGIMI.txt`](LEGGIMI.txt).
 
-**Version:** 1.5 (2026-11-13). **Status:** **Experimental**: 1.5 written after a 2,155-galaxy run; candidates still need human checking.
+**Version:** 1.5 (2026-11-13). **Status:** **Experimental**: the 1.5 run is complete and found one new transient (AT 2011kr); candidates still need human checking before any report.
 
 ## Quick start
 
@@ -45,6 +50,8 @@ Data are downloaded at run time from public services. If you publish results, pl
 * [Pan-STARRS1 surveys (via MAST)](https://outerspace.stsci.edu/display/PANSTARRS/)
 * [Zwicky Transient Facility (via IRSA)](https://irsa.ipac.caltech.edu/Missions/ztf.html)
 * [ESA Gaia archive](https://gea.esac.esa.int/archive/)
+* [DESI Legacy Imaging Surveys](https://www.legacysurvey.org/) (images of the position today)
+* [HyperLEDA](http://atlas.obs-hp.fr/hyperleda/) (galaxy list and distances)
 * [NASA/IPAC Extragalactic Database](https://ned.ipac.caltech.edu/)
 * [Transient Name Server](https://www.wis-tns.org/)
 * [Bright Supernovae lists (D. W. Bishop)](https://www.rochesterastronomy.org/supernova.html)
