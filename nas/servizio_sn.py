@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.3 - SERVIZIO PER IL NAS (senza finestra)
+SUPERNOVE 1.4 - SERVIZIO PER IL NAS (senza finestra)
 ====================================================
 © 2026 Edoardo Battistel
 
@@ -163,7 +163,18 @@ def main(cartella):
         for g in da_fare:
             if ferma.is_set():
                 break
-            while not ferma.is_set():
+            # 1.4: se il container è stato chiuso 3 volte su questa galassia (memoria), la salto
+            pc = cartella / "in_corso.txt"
+            try:
+                vecchio = pc.read_text(encoding="utf-8").split()
+            except OSError:
+                vecchio = []
+            tentativi = int(vecchio[1]) + 1 if len(vecchio) == 2 and vecchio[0] == g["pgc"] else 1
+            pc.write_text(f"{g['pgc']} {tentativi}", encoding="utf-8")
+            if tentativi > 3:
+                st.log(f"SALTO {g['nome']}: il servizio si è interrotto 3 volte su questa galassia (troppi dati?)")
+                cand, ris = [], {"pgc": g["pgc"], "nome": g["nome"], "note": "saltata: interruzioni ripetute"}
+            while tentativi <= 3 and not ferma.is_set():
                 try:
                     cand, ris = S.analizza_galassia(g, cfg, st.log)
                     break
@@ -175,7 +186,7 @@ def main(cartella):
                     st.log(f"ERRORE su {g['nome']}: {e}\n" + traceback.format_exc(limit=3))
                     cand, ris = [], {"pgc": g["pgc"], "nome": g["nome"], "note": f"errore: {e}"[:300]}
                     break
-            else:
+            if ferma.is_set():
                 break
             for c in cand:
                 cart = S.salva_candidato(c, g, cartella)
@@ -187,6 +198,13 @@ def main(cartella):
                            ["pgc", "nome", "ps1_ril", "ztf_righe", "grezzi", "candidati", "note", "data"])
             with open(pf, "a", encoding="utf-8") as f:
                 f.write(g["pgc"] + "\n")
+            if ris.get("ztf_saltato"):
+                with open(cartella / "ztf_saltate.txt", "a", encoding="utf-8") as f:
+                    f.write(g["pgc"] + "\n")
+            try:
+                (cartella / "in_corso.txt").unlink()
+            except OSError:
+                pass
             fatte.add(g["pgc"])
             n_sess += 1
             ora = n_sess / max(1e-6, (time.time() - t_avvio) / 3600)
@@ -290,6 +308,15 @@ def prova():
     v(len(c2) == 1 and c2[0].get("contemporanei") == 1, "ZTF: due sorgenti vicine accese insieme diventano un evento «posizione incerta»")
     v(S.marcatore_tns({})[0] == "anonimo", "TNS: ricerca pubblica senza account")
     v(prova_ngc3109(), "Pan-STARRS: scarta i 2 falsi allarmi veri di NGC 3109 (misura corrotta + rumore al limite)")
+    # falsi candidati veri del NAS (7-9/11): pezzi di galassie luminose
+    falsi = {"Sombrero, pose discordi": [(56057.27445, "i", 13.926, .001), (56057.28740, "i", 14.867, .002), (56356.51598, "r", 17.625, .013)],
+             "Sombrero, non si spegne": [(55251.548, "i", 17.328, .019), (55289.465, "i", 15.899, .004), (55654.493, "g", 17.897, .01), (56002.539, "i", 17.109, .006)],
+             "NGC4631, nodo fisso": [(56029.0, "g", 15.681, .005), (56033.0, "g", 15.683, .005), (56388.0, "g", 15.650, .005)],
+             "NGC5195, nucleo": [(55677.0, "g", 13.116, .002), (55677.01, "g", 12.989, .002), (56388.0, "g", 12.813, .002)]}
+    v(all(not S.forma_da_supernova(sorted(pp))[0] for pp in falsi.values()), "scarta 4 tipi di falsi candidati veri (Sombrero, NGC4631, NGC5195)")
+    pp = sorted((t, b, m, 0.01) for t, b, m, qf in SN2012AW if qf >= 0.85)
+    v(S.forma_da_supernova(pp)[0], "SN 2012aw ha la forma di una supernova")
+    v(len(S.leggi_csv("a,b,c\n1,2,3\n", colonne=["a", "c"])[0]) == 2, "lettura CSV con le sole colonne utili")
     S.scrivi_pagina(d, {"stato": "prova", "ora": "adesso"})
     v((d / S.FILE_PAGINA).exists() and "SNC J" in (d / S.FILE_PAGINA).read_text(encoding="utf-8"), "pagina risultati.html")
     v(S.nome_candidato(150.0, 20.0) == "SNC J100000.0+200000", "nome del candidato dalle coordinate")

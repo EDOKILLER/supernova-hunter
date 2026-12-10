@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.3 - motore di ricerca
+SUPERNOVE 1.4 - motore di ricerca
 =================================
 © 2026 Edoardo Battistel
 
@@ -38,9 +38,9 @@ from pathlib import Path
 import numpy as np
 
 NOME_PROGRAMMA = "Supernove"
-VERSIONE = "1.3"
+VERSIONE = "1.4"
 COPYRIGHT = "© 2026 Edoardo Battistel"
-UA = "Supernove/1.3 (amateur astronomy software)"
+UA = "Supernove/1.4 (amateur astronomy software)"
 
 FILE_GALASSIE = "galassie.csv"
 FILE_FATTE = "galassie_fatte.txt"
@@ -103,12 +103,17 @@ def scarica(url, timeout=90, dati=None, intestazioni=None, tentativi=3, pausa=30
     raise ReteAssente(f"{urllib.parse.urlsplit(url).netloc}: {ultimo}")
 
 
-def leggi_csv(testo, sep=","):
-    righe = [r for r in testo.splitlines() if r.strip() and not r.lstrip().startswith("#")]
-    if not righe:
+def leggi_csv(testo, sep=",", colonne=None):
+    """Righe come dizionari; con 'colonne' tiene solo quelle (1.4: meno memoria con i coni ZTF enormi)."""
+    righe = (r for r in testo.splitlines() if r.strip() and not r.lstrip().startswith("#"))
+    lettore = csv.reader(righe, delimiter=sep)
+    try:
+        campi = [c.strip() for c in next(lettore)]
+    except StopIteration:
         return []
-    lettore = csv.reader(io.StringIO("\n".join(righe)), delimiter=sep)
-    campi = [c.strip() for c in next(lettore)]
+    if colonne:
+        idx = [(c, campi.index(c)) for c in colonne if c in campi]
+        return [{c: r[i].strip() for c, i in idx} for r in lettore if len(r) >= len(campi)]
     return [dict(zip(campi, [v.strip() for v in r])) for r in lettore if r]
 
 
@@ -246,11 +251,28 @@ def rilevazioni_ps1(ra, dec, raggio_arcsec):
             if colonne and e.code in (400, 422):
                 continue
             raise
-        righe = leggi_csv(dati.decode("utf-8", "replace"))
+        righe = leggi_csv(dati.decode("utf-8", "replace"), colonne=COLONNE_PS1)
+        del dati
         if righe and "obsTime" not in righe[0] and colonne:
             continue
         return righe
     return []
+
+
+def forma_da_supernova(punti):
+    """(True, '') oppure (False, motivo). Regole ricavate dai 50 falsi candidati del NAS (7-9/11/2026):
+    pezzi di galassie luminose misurati in modo diverso a ogni posa."""
+    for i, a in enumerate(punti):
+        for b in punti[i + 1:]:
+            if b[1] == a[1] and abs(b[0] - a[0]) < 0.05 and abs(b[2] - a[2]) > 0.3 + 3 * math.hypot(a[3], b[3]):
+                return False, f"pose della stessa ora discordi ({a[2]:.2f} e {b[2]:.2f})"
+    for i, a in enumerate(punti):
+        for b in punti[i + 1:]:
+            if b[0] - a[0] > 150 and b[2] < a[2] + 0.8:
+                return False, f"non si spegne ({a[2]:.2f} e {b[2]:.2f} dopo {b[0] - a[0]:.0f} giorni)"
+            if b[1] == a[1] and b[0] - a[0] > 60 and b[2] < a[2] - 0.5:
+                return False, f"si riaccende ({a[2]:.2f} -> {b[2]:.2f})"
+    return True, ""
 
 
 def cerca_ps1(gal, righe, log=None):
@@ -320,7 +342,22 @@ def cerca_ps1(gal, righe, log=None):
             "nd_punti": sorted(senza),
             "strumento": "PS1 - GPC1", "gruppo_dati": "Pan-STARRS",
         })
-    return contemporanei(cand)
+    # stessa posa difettosa: 3 o più sorgenti della galassia compaiono la stessa notte
+    prime = {}
+    for c in cand:
+        prime[math.floor(c["prima_ril"])] = prime.get(math.floor(c["prima_ril"]), 0) + 1
+    buoni = []
+    for c in cand:
+        if prime[math.floor(c["prima_ril"])] >= 3:
+            continue
+        # sorgenti vicine (20") comparse insieme (entro 5 giorni): struttura della galassia
+        if any(o is not c and abs(o["prima_ril"] - c["prima_ril"]) < 5
+               and distanza_arcsec(o["ra"], o["dec"], c["ra"], c["dec"]) < 20 for o in cand):
+            continue
+        ok, _ = forma_da_supernova(c["punti"])
+        if ok:
+            buoni.append(c)
+    return buoni
 
 
 # =============================================================================
@@ -329,11 +366,15 @@ def cerca_ps1(gal, righe, log=None):
 def curve_ztf(ra, dec, raggio_arcsec):
     par = {"POS": f"CIRCLE {ra:.6f} {dec:.6f} {raggio_arcsec / 3600.0:.6f}", "BANDNAME": "g,r",
            "BAD_CATFLAGS_MASK": "32768", "FORMAT": "csv"}
-    dati = scarica(URL_ZTF + "?" + urllib.parse.urlencode(par, quote_via=urllib.parse.quote), 300)
+    dati = scarica(URL_ZTF + "?" + urllib.parse.urlencode(par, quote_via=urllib.parse.quote), 180, tentativi=2)
     testo = dati.decode("utf-8", "replace")
+    del dati
     if testo.lstrip().startswith("<"):
         raise ValueError("IRSA ZTF: risposta non in CSV")
-    return leggi_csv(testo)
+    return leggi_csv(testo, colonne=COLONNE_ZTF)
+
+
+COLONNE_ZTF = ["oid", "mjd", "mag", "magerr", "catflags", "filtercode", "ra", "dec"]
 
 
 def raggruppa(t, gap=30.0):
@@ -722,8 +763,11 @@ def analizza_galassia(gal, cfg, log=print):
             righe = curve_ztf(gal["ra"], gal["dec"], r_ztf)
             ris["ztf_righe"] = len(righe)
             grezzi += cerca_ztf(gal, righe)
-        except ValueError as e:
-            note.append(str(e))
+            del righe
+        except (ValueError, ReteAssente, urllib.error.HTTPError) as e:
+            # 1.4: Pan-STARRS ha risposto, quindi la rete c'è: IRSA non risponde solo per questa galassia
+            note.append(f"ZTF saltato: {e}"[:120])
+            ris["ztf_saltato"] = True
         time.sleep(cfg.get("pausa", 2))
     ris["grezzi"] = len(grezzi)
     buoni = []

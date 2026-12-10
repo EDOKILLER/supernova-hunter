@@ -1,4 +1,4 @@
-SUPERNOVE 1.3 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
+SUPERNOVE 1.4 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
 =======================================================
 © 2026 Edoardo Battistel
 
@@ -12,9 +12,29 @@ vicine (fino a ~85 Mpc), una galassia dopo l'altra:
   - controlli: luminosità da supernova alla distanza della galassia, stelle
     della Via Lattea scartate con Gaia, posizione nucleare segnalata;
   - controllo dei doppioni su TNS (se inserisci i tuoi dati TNS, punto 5).
-Priorità minima: mezzo thread su 8 e al massimo 1 GB di RAM (passa quasi
+Priorità minima: mezzo thread su 8 e al massimo 2 GB di RAM (passa quasi
 tutto il tempo ad aspettare gli archivi). Se manca Internet aspetta e
 riprova; dopo un riavvio riparte dalla galassia a cui era arrivato.
+
+NOVITÀ DELLA 1.4 (10 novembre 2026, dopo 3 giorni sul NAS)
+  - Quasi tutti i 50 candidati della 1.3 erano pezzi di galassie luminose
+    (NGC4631, NGC4258, Sombrero, NGC5195) misurati in modo diverso a ogni
+    posa. Nuove regole: le due pose della stessa ora devono concordare; dopo
+    150 giorni la sorgente deve essere ben più debole; niente riaccensioni;
+    3 sorgenti comparse la stessa notte nella stessa galassia = posa
+    difettosa; sorgenti vicine comparse insieme = struttura della galassia.
+    SN 2012aw passa ancora tutte le regole.
+  - Se IRSA (ZTF) non risponde, la galassia si fa solo con Pan-STARRS e va
+    in ztf_saltate.txt (la 1.3 è rimasta ferma 2 giorni su UGC03303).
+  - Meno memoria (legge solo le colonne utili) e limite del container 2 GB
+    (dal 9/11 il NAS chiudeva il container ogni 5 minuti). Se il servizio
+    si interrompe 3 volte sulla stessa galassia, la salta.
+  AGGIORNARE DALLA 1.3: app Docker -> Progetto supernove -> Ferma; nel
+  progetto modifica docker-compose.yml: mem_limit da 1g a 2g; nella cartella
+  Supernove cancella candidati.csv, la cartella candidati, galassie_fatte.txt,
+  riassunto_galassie.csv, risultati.html e in_corso.txt se c'è (NON
+  galassie.csv e NON programma/_python); sostituisci programma/motore_sn.py
+  e programma/servizio_sn.py; Avvia (o Distribuisci).
 
 NOVITÀ DELLA 1.3 (7 novembre 2026, dopo i primi minuti sul NAS)
   Scarta i falsi allarmi di Pan-STARRS trovati in NGC 3109: misure corrotte
