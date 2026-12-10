@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.2 - SERVIZIO PER IL NAS (senza finestra)
+SUPERNOVE 1.3 - SERVIZIO PER IL NAS (senza finestra)
 ====================================================
 © 2026 Edoardo Battistel
 
@@ -289,6 +289,7 @@ def prova():
     c2 = S.cerca_ztf(gal, zr2)
     v(len(c2) == 1 and c2[0].get("contemporanei") == 1, "ZTF: due sorgenti vicine accese insieme diventano un evento «posizione incerta»")
     v(S.marcatore_tns({})[0] == "anonimo", "TNS: ricerca pubblica senza account")
+    v(prova_ngc3109(), "Pan-STARRS: scarta i 2 falsi allarmi veri di NGC 3109 (misura corrotta + rumore al limite)")
     S.scrivi_pagina(d, {"stato": "prova", "ora": "adesso"})
     v((d / S.FILE_PAGINA).exists() and "SNC J" in (d / S.FILE_PAGINA).read_text(encoding="utf-8"), "pagina risultati.html")
     v(S.nome_candidato(150.0, 20.0) == "SNC J100000.0+200000", "nome del candidato dalle coordinate")
@@ -336,6 +337,26 @@ def prova_2012aw():
     print(f"     SN 2012aw: {x['notti']} notti, picco {x['picco_filtro']}={x['picco_mag']:.2f} (M={x['m_ass']:.1f}), "
           f"ultima non rilevazione {S.mjd_data(x['ultima_nd'], False)} (scoperta ufficiale 2012-03-16)")
     return ok and S.mjd_data(x["ultima_nd"], False) == "2012-03-13"
+
+
+def prova_ngc3109():
+    """I due falsi candidati trovati dal NAS il 7/11 in NGC 3109 (dati veri): devono essere scartati."""
+    fid = {v: k for k, v in S.FILTRI_PS1.items()}
+    righe = []
+    for oid, misure in (("A", [(55957.44924, "i", 21.294), (55957.46194, "i", 5.791), (56641.61158, "z", 21.183),
+                               (57051.46981, "i", 21.629), (57053.47946, "i", 21.871)]),
+                        ("B", [(55957.44924, "i", 21.532), (55957.46194, "i", 5.441), (57053.50071, "i", 21.635)])):
+        for t, b, m in misure:
+            fl = 3631 * 10 ** (-0.4 * m)
+            righe.append({"objID": oid, "obsTime": str(t), "filterID": str(fid[b]), "psfFlux": str(fl), "psfFluxErr": str(fl / 7),
+                          "psfQfPerfect": "1", "ra": "150.7577", "dec": "-26.1303"})
+    for n in (55300, 55600, 55955, 56300, 56641, 57051, 57053):       # notti osservate nel campo
+        for b in ("i", "z"):
+            fl = 3631 * 10 ** (-0.4 * 18.0)
+            righe.append({"objID": "STELLA", "obsTime": str(n + 0.45), "filterID": str(fid[b]), "psfFlux": str(fl),
+                          "psfFluxErr": str(fl / 50), "psfQfPerfect": "1", "ra": "150.76", "dec": "-26.12"})
+    gal = {"pgc": "29128", "nome": "NGC3109", "ra": 150.781, "dec": -26.160, "v": 403.0, "mod": 25.56, "raggio": 600.0}
+    return S.cerca_ps1(gal, righe) == []
 
 
 # =============================================================================

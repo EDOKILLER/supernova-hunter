@@ -1,5 +1,5 @@
 #!/bin/bash
-# Supernove 1.2 - avvio del servizio nel container Docker del NAS
+# Supernove 1.3 - avvio del servizio nel container Docker del NAS
 # © 2026 Edoardo Battistel
 umask 000
 cd /dati/programma || exit 1

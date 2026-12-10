@@ -1,4 +1,4 @@
-SUPERNOVE 1.2 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
+SUPERNOVE 1.3 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
 =======================================================
 © 2026 Edoardo Battistel
 
@@ -15,6 +15,18 @@ vicine (fino a ~85 Mpc), una galassia dopo l'altra:
 Priorità minima: mezzo thread su 8 e al massimo 1 GB di RAM (passa quasi
 tutto il tempo ad aspettare gli archivi). Se manca Internet aspetta e
 riprova; dopo un riavvio riparte dalla galassia a cui era arrivato.
+
+NOVITÀ DELLA 1.3 (7 novembre 2026, dopo i primi minuti sul NAS)
+  Scarta i falsi allarmi di Pan-STARRS trovati in NGC 3109: misure corrotte
+  (una "magnitudine 5,8" a 18 minuti da una 21,3) e sorgenti al limite di
+  rivelazione viste per caso. Ora una misura più brillante di 12 o in
+  disaccordo di oltre 3 mag con un'altra della stessa ora viene ignorata, e la
+  sorgente deve essere vista in almeno 2 notti ben sopra il limite.
+  AGGIORNARE DALLA 1.2: app Docker -> Progetto supernove -> Ferma; nella
+  cartella Supernove cancella candidati.csv, la cartella candidati,
+  galassie_fatte.txt, riassunto_galassie.csv e risultati.html (NON
+  galassie.csv e NON la cartella programma/_python); sostituisci
+  programma/motore_sn.py e programma/servizio_sn.py; Avvia.
 
 NOVITÀ DELLA 1.2 (7 novembre 2026)
   - Almeno 8 secondi tra due ricerche su TNS (con la 1.1 TNS rispondeva

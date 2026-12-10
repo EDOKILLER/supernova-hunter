@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.2 - motore di ricerca
+SUPERNOVE 1.3 - motore di ricerca
 =================================
 © 2026 Edoardo Battistel
 
@@ -38,9 +38,9 @@ from pathlib import Path
 import numpy as np
 
 NOME_PROGRAMMA = "Supernove"
-VERSIONE = "1.2"
+VERSIONE = "1.3"
 COPYRIGHT = "© 2026 Edoardo Battistel"
-UA = "Supernove/1.2 (amateur astronomy software)"
+UA = "Supernove/1.3 (amateur astronomy software)"
 
 FILE_GALASSIE = "galassie.csv"
 FILE_FATTE = "galassie_fatte.txt"
@@ -62,6 +62,7 @@ FILTRI_PS1 = {1: "g", 2: "r", 3: "i", 4: "z", 5: "y"}
 # Limite tipico di una singola posa Pan-STARRS 3π (5 sigma, AB): serve per decidere se una
 # notte "senza rilevazione" è significativa e come limite indicativo per TNS.
 LIMITE_PS1 = {"g": 22.0, "r": 21.8, "i": 21.5, "z": 20.9, "y": 19.7}
+MAG_MIN_PS1 = 12.0       # più brillante di così Pan-STARRS satura: misura scartata
 MJD_UNIX = 40587.0
 C_KMS = 299792.458
 H0 = 70.0
@@ -267,13 +268,21 @@ def cerca_ps1(gal, righe, log=None):
         if not (flux > 0 and ef > 0 and flux / ef > 5 and qf >= 0.85):
             continue
         m = -2.5 * math.log10(flux / 3631.0)
+        if m < MAG_MIN_PS1:                             # misura corrotta o satura (1.3: trovata una "5,8 mag" tra due 21)
+            continue
         oggetti.setdefault(r.get("objID", ""), []).append(
             (t, b, m, 1.0857 * ef / flux, num(r.get("ra")), num(r.get("dec"))))
     cand = []
     for oid, ril in oggetti.items():
+        # misura incoerente: un'altra misura della stessa sorgente nella stessa ora è più debole di oltre 3 mag
+        ril = [x for x in ril if not any(abs(y[0] - x[0]) < 0.05 and y[2] - x[2] > 3.0 for y in ril)]
         if len(ril) < 3:
             continue
         ril.sort()
+        # deve essere vista in almeno 2 notti ben sopra il limite: il rumore al limite non basta
+        notti_forti = {math.floor(x[0]) for x in ril if x[2] <= LIMITE_PS1[x[1]] - 1.0}
+        if len(notti_forti) < 2:
+            continue
         tt = np.array([x[0] for x in ril])
         notti = sorted({math.floor(x) for x in tt})
         if len(notti) < 2 or tt[-1] - tt[0] > 1200:     # le supernove vicine restano visibili fino a 2-3 anni
