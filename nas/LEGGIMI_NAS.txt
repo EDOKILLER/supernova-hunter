@@ -1,0 +1,70 @@
+SUPERNOVE 1.0 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
+=======================================================
+© 2026 Edoardo Battistel
+
+Cerca supernove MAI SEGNALATE negli archivi pubblici, attorno alle galassie
+vicine (fino a ~85 Mpc), una galassia dopo l'altra:
+  - Pan-STARRS1 (2010-2014): sorgenti viste per qualche settimana o mese e
+    assenti nelle altre notti in cui la zona era osservata;
+  - ZTF (dal 2018): un unico aumento di luce temporaneo sopra una sorgente
+    già catalogata (per ZTF vede solo le supernove sopra un nucleo o una
+    regione luminosa della galassia: la fonte principale è Pan-STARRS);
+  - controlli: luminosità da supernova alla distanza della galassia, stelle
+    della Via Lattea scartate con Gaia, posizione nucleare segnalata;
+  - controllo dei doppioni su TNS (se inserisci i tuoi dati TNS, punto 5).
+Priorità minima: mezzo thread su 8 e al massimo 1 GB di RAM (passa quasi
+tutto il tempo ad aspettare gli archivi). Se manca Internet aspetta e
+riprova; dopo un riavvio riparte dalla galassia a cui era arrivato.
+
+1. COPIA I FILE SUL NAS
+-----------------------
+  Nella cartella condivisa "Ugreen NAS" crea  Supernove/programma
+  e copiaci i 4 file della cartella "nas":
+      servizio_sn.py  motore_sn.py  avvia.sh  requisiti.txt
+
+2. CREA IL PROGETTO NELL'APP DOCKER
+-----------------------------------
+  App Docker -> Progetto -> Crea, nome: supernove
+  Incolla docker-compose.yml (il percorso è già "/volume1/Ugreen NAS/Supernove")
+  e Distribuisci. Al primo avvio installa le librerie (2-5 minuti), poi
+  costruisce l'elenco delle galassie da HyperLEDA (24 righe "AR 00h ... 23h").
+  Nel Registro del container poi compaiono le galassie esaminate e gli
+  eventuali "CANDIDATO ...".
+
+3. GUARDA I RISULTATI (dal PC, dal telefono o dal tablet)
+---------------------------------------------------------
+  Nella cartella Supernove apri  risultati.html  con un doppio clic.
+  I candidati sono in ordine di QUALITÀ; quelli già in TNS sono in grigio.
+  Altri file:
+    candidati/<nome>/curva.png        curva di luce + immagine di oggi (Legacy Survey)
+    candidati/<nome>/tns_report.txt   i campi del modulo TNS, in inglese
+    candidati/<nome>/fotometria.csv   le misure
+    candidati.csv                     tutti i candidati
+    riassunto_galassie.csv            ogni galassia esaminata
+    registro.txt                      cronologia
+    servizio_attivo.json              stato e giorni stimati alla fine
+
+4. PRIMA DI SEGNALARE UN CANDIDATO A TNS
+----------------------------------------
+  1) "Cerca su TNS": non ci deve essere nessun oggetto entro 5".
+  2) "Immagini Pan-STARRS": nelle pose delle notti della curva la sorgente
+     c'è, nelle altre no (attenzione a riflessi e stelle luminose vicine).
+  3) "Legacy Survey": oggi in quel punto non ci deve essere una stella.
+  4) Su https://www.wis-tns.org (con il tuo account) -> "Report AT":
+     copia i campi da tns_report.txt. Una segnalazione al giorno,
+     partendo dalla qualità più alta.
+  (L'invio automatico con il bot arriverà in una versione successiva,
+   dopo le prove sul sito di prova sandbox.wis-tns.org.)
+
+5. OPZIONI (sn_config.json nella cartella Supernove)
+----------------------------------------------------
+  "vel_max": 6000        galassie fino a 6000 km/s (~85 Mpc)
+  "logd25_min": 1.0      solo galassie di almeno 1 primo d'arco
+  "ps1", "ztf": true     fonti da usare
+  "tns_user_id", "tns_user_name"   dal tuo profilo TNS: servono per il
+                         controllo automatico dei doppioni (senza, i
+                         candidati restano "da controllare")
+  "tns_bot_id", "tns_bot_name", "tns_api_key"   in alternativa, i dati del bot
+  Dopo una modifica: app Docker -> Container -> supernove -> Riavvia.
+  Per allargare la ricerca a galassie più lontane: aumenta vel_max,
+  cancella galassie.csv e riavvia (le galassie già fatte non si ripetono).

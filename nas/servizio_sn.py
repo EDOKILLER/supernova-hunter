@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+SUPERNOVE 1.0 - SERVIZIO PER IL NAS (senza finestra)
+====================================================
+© 2026 Edoardo Battistel
+
+Gira di continuo dentro Docker sul NAS, a priorità minima, e cerca supernove mai
+segnalate negli archivi Pan-STARRS1 (2010-2014) e ZTF (dal 2018), galassia per galassia:
+  - opzioni in sn_config.json (cartella dei dati, creato al primo avvio);
+  - se manca Internet aspetta e riprova la stessa galassia;
+  - ogni galassia finita va in galassie_fatte.txt: dopo un riavvio riparte da dove era;
+  - scrive servizio_attivo.json ogni minuto e aggiorna risultati.html.
+
+Uso:  python servizio_sn.py [cartella_dati]     (di base /dati)
+      python servizio_sn.py --prova              prova senza rete (dati simulati)
+      python servizio_sn.py --diagnosi           prova CON la rete su supernove note (da lanciare sul PC)
+"""
+
+import json
+import os
+import signal
+import sys
+import threading
+import time
+import traceback
+from datetime import datetime
+from pathlib import Path
+
+os.environ.setdefault("MPLBACKEND", "Agg")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import motore_sn as S  # noqa: E402
+
+CONFIG_PREDEFINITA = {
+    "_nota": "Opzioni di Supernove sul NAS. Dopo una modifica riavvia il container.",
+    "vel_min": 400, "vel_max": 6000,
+    "_vel": "velocità delle galassie in km/s (6000 km/s = circa 85 Mpc)",
+    "dec_min": -30, "logd25_min": 1.0,
+    "_logd25": "1.0 = galassie di almeno 1 primo d'arco",
+    "ps1": True, "ztf": True,
+    "raggio_max_ps1": 180, "raggio_max_ztf": 90, "pausa": 2,
+    "tns_user_id": "", "tns_user_name": "",
+    "tns_bot_id": "", "tns_bot_name": "", "tns_api_key": "",
+    "_tns": "Per il controllo dei doppioni: ID e nome utente TNS (pagina del profilo) oppure i dati del bot.",
+    "ore_di_pausa_a_fine_giro": 168,
+}
+
+
+def carica_config(cartella):
+    p = Path(cartella) / "sn_config.json"
+    cfg = dict(CONFIG_PREDEFINITA)
+    try:
+        cfg.update(json.loads(p.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        p.write_text(json.dumps(CONFIG_PREDEFINITA, indent=1, ensure_ascii=False), encoding="utf-8")
+    return cfg
+
+
+class Stato:
+    def __init__(self, cartella):
+        self.cartella = Path(cartella)
+        self.p = self.cartella / S.FILE_SERVIZIO
+        self.d = {"stato": "avvio", "rete": True, "avvio": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                  "galassie_sessione": 0, "candidati_sessione": 0}
+        self.lock = threading.Lock()
+
+    def log(self, testo):
+        riga = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {testo}"
+        print(riga, flush=True)
+        try:
+            with open(self.cartella / S.FILE_REGISTRO, "a", encoding="utf-8") as f:
+                f.write(riga + "\n")
+        except OSError:
+            pass
+
+    def aggiorna(self, pagina=False, **k):
+        with self.lock:
+            self.d.update(k)
+            self.d["ora"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            try:
+                tmp = self.p.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self.d, indent=1, ensure_ascii=False), encoding="utf-8")
+                os.replace(tmp, self.p)
+                if pagina:
+                    S.scrivi_pagina(self.cartella, self.d)
+            except OSError:
+                pass
+
+
+def abbassa_priorita():
+    try:
+        os.nice(19 - os.nice(0))
+    except OSError:
+        pass
+
+
+def ricontrolla_tns(cartella, cfg, st):
+    """Candidati 'da controllare': se ora TNS è configurato, li controllo."""
+    if not S.marcatore_tns(cfg)[0]:
+        return
+    righe = S.leggi_candidati(cartella)
+    cambiate = 0
+    for r in righe:
+        if r.get("tns") != "da controllare":
+            continue
+        try:
+            nomi = S.cerca_tns(float(r["ra"]), float(r["dec"]), cfg)
+        except Exception as e:                       # noqa: BLE001
+            st.log(f"TNS non raggiungibile per il ricontrollo: {e}")
+            return
+        r["tns"] = ("GIÀ IN TNS: " + ", ".join(nomi)) if nomi else "non in TNS"
+        cambiate += 1
+        time.sleep(2)
+    if cambiate:
+        S.scrivi_candidati(cartella, righe)
+        st.log(f"Ricontrollati su TNS {cambiate} candidati")
+
+
+def main(cartella):
+    cartella = Path(cartella)
+    cartella.mkdir(parents=True, exist_ok=True)
+    abbassa_priorita()
+    cfg = carica_config(cartella)
+    ferma = threading.Event()
+
+    def stop(*_):
+        print("Arresto richiesto: finisco la galassia in corso…", flush=True)
+        ferma.set()
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    st = Stato(cartella)
+    st.log(f"{S.NOME_PROGRAMMA} {S.VERSIONE} (servizio NAS) — {S.COPYRIGHT}")
+    st.log(f"Cartella: {cartella} · fonti: {'Pan-STARRS ' if cfg['ps1'] else ''}{'ZTF' if cfg['ztf'] else ''} · "
+           f"TNS: {S.marcatore_tns(cfg)[0] or 'non configurato (i candidati restano «da controllare»)'}")
+
+    def pulsa():
+        while not ferma.wait(60):
+            st.aggiorna()
+    threading.Thread(target=pulsa, daemon=True).start()
+
+    while not ferma.is_set():
+        try:
+            st.aggiorna(stato="elenco delle galassie")
+            galassie = S.elenco_galassie(cartella, cfg, st.log)
+            ricontrolla_tns(cartella, cfg, st)
+        except S.ReteAssente as e:
+            st.aggiorna(stato="in attesa della rete", rete=False)
+            st.log(f"Rete assente ({e}): riprovo tra 10 minuti")
+            ferma.wait(600)
+            continue
+        except Exception:                            # noqa: BLE001
+            st.log("ERRORE nell'elenco delle galassie:\n" + traceback.format_exc())
+            ferma.wait(1800)
+            continue
+        pf = cartella / S.FILE_FATTE
+        fatte = set(pf.read_text(encoding="utf-8").split()) if pf.exists() else set()
+        da_fare = [g for g in galassie if g["pgc"] not in fatte]
+        st.log(f"Galassie: {len(galassie)} · già fatte {len(fatte)} · da fare {len(da_fare)}")
+        st.aggiorna(pagina=True, stato="ricerca", totale=len(galassie), fatte=len(fatte))
+        t_avvio, n_sess = time.time(), 0
+        for g in da_fare:
+            if ferma.is_set():
+                break
+            while not ferma.is_set():
+                try:
+                    cand, ris = S.analizza_galassia(g, cfg, st.log)
+                    break
+                except S.ReteAssente as e:
+                    st.aggiorna(stato="in attesa della rete", rete=False)
+                    st.log(f"Rete assente ({e}): riprovo {g['nome']} tra 10 minuti")
+                    ferma.wait(600)
+                except Exception as e:               # noqa: BLE001
+                    st.log(f"ERRORE su {g['nome']}: {e}\n" + traceback.format_exc(limit=3))
+                    cand, ris = [], {"pgc": g["pgc"], "nome": g["nome"], "note": f"errore: {e}"[:300]}
+                    break
+            else:
+                break
+            for c in cand:
+                cart = S.salva_candidato(c, g, cartella)
+                S.aggiungi_csv(cartella / S.FILE_CANDIDATI, S.riga_candidato(c, g, cart.relative_to(cartella).as_posix()),
+                               S.CAMPI_CANDIDATI)
+                st.log(f"CANDIDATO {c['nome']} in {g['nome']} ({c['fonte']}, qualità {c['qualita']}, TNS: {S.stato_tns(c)})")
+                st.d["candidati_sessione"] += 1
+            S.aggiungi_csv(cartella / S.FILE_RIASSUNTO, dict(ris, data=datetime.now().strftime("%Y-%m-%d %H:%M")),
+                           ["pgc", "nome", "ps1_ril", "ztf_righe", "grezzi", "candidati", "note", "data"])
+            with open(pf, "a", encoding="utf-8") as f:
+                f.write(g["pgc"] + "\n")
+            fatte.add(g["pgc"])
+            n_sess += 1
+            ora = n_sess / max(1e-6, (time.time() - t_avvio) / 3600)
+            st.aggiorna(pagina=bool(cand) or n_sess % 10 == 0, stato="ricerca", rete=True, fatte=len(fatte),
+                        ultima=g["nome"], galassie_ora=round(ora, 1), galassie_sessione=n_sess,
+                        giorni_alla_fine=round((len(galassie) - len(fatte)) / max(ora, 0.01) / 24, 1))
+        if ferma.is_set():
+            break
+        st.aggiorna(pagina=True, stato="giro completo")
+        ore = float(cfg.get("ore_di_pausa_a_fine_giro", 168))
+        st.log(f"Tutte le galassie esaminate. Pausa di {ore:g} ore (per estendere la ricerca aumenta vel_max "
+               f"in sn_config.json, cancella galassie.csv e riavvia).")
+        ferma.wait(ore * 3600)
+    st.aggiorna(pagina=True, stato="fermo")
+    try:
+        st.p.unlink()
+    except OSError:
+        pass
+    print("Servizio fermato.", flush=True)
+
+
+# =============================================================================
+# PROVA SENZA RETE
+# =============================================================================
+def prova():
+    import tempfile
+    import numpy as np
+    d = Path(tempfile.mkdtemp(prefix="sn_prova_"))
+    ok = True
+
+    def v(c, testo):
+        nonlocal ok
+        print(("[ok] " if c else "[ERRORE] ") + testo)
+        ok &= bool(c)
+
+    rng = np.random.default_rng(1)
+    gal = {"pgc": "99999", "nome": "NGC 9999", "ra": 150.0, "dec": 20.0, "v": 3000.0, "mod": 33.4, "raggio": 60.0}
+    # --- Pan-STARRS simulato: notti osservate 2010-2014 in r e i ---
+    notti = sorted(rng.choice(np.arange(55300, 56900), 40, replace=False))
+    righe = []
+    def det(oid, t, fid, m, ra, dec):
+        fl = 3631 * 10 ** (-0.4 * m)
+        righe.append({"objID": oid, "obsTime": str(t), "filterID": str(fid), "psfFlux": str(fl),
+                      "psfFluxErr": str(fl * 0.03), "psfQfPerfect": "0.99", "ra": str(ra), "dec": str(dec)})
+    for n in notti:
+        for fid in (2, 3):
+            det("STAR1", n + 0.3, fid, 18.0 + rng.normal(0, 0.02), 150.01, 20.005)   # stella sempre presente
+    sn_t = [x for x in notti if 56000 <= x <= 56090]
+    for k, n in enumerate(sn_t):
+        for fid in (2, 3):
+            det("SN1", n + 0.31, fid, 18.6 + 0.02 * (n - sn_t[0]), 150.004, 20.003)  # supernova
+    det("NOISE", notti[3] + 0.3, 2, 21.9, 150.02, 20.01)                              # rumore isolato
+    v(len(sn_t) >= 2, f"simulazione: la supernova cade in {len(sn_t)} notti osservate")
+    c_ps1 = S.cerca_ps1(gal, righe)
+    v(len(c_ps1) == 1 and c_ps1[0]["id_fonte"] == "SN1", "Pan-STARRS: trova la supernova e scarta stella e rumore")
+    # --- ZTF simulato: galassia con supernova sopra ---
+    t = np.sort(rng.uniform(58300, 60300, 600))
+    base = 10 ** (-0.4 * (17.5 - 23.9))
+    sn = np.where(t > 59000, 4 * base * np.exp(-(t - 59000) / 40.0) * (1 - np.exp(-(t - 59000) / 5.0)), 0)
+    F = base + sn + rng.normal(0, 0.01 * base, t.size)
+    zr = [{"oid": "777", "mjd": str(x), "mag": str(23.9 - 2.5 * np.log10(f)), "magerr": "0.01", "catflags": "0",
+           "filtercode": "zr", "ra": "150.0001", "dec": "20.0001"} for x, f in zip(t, F)]
+    tv = np.sort(rng.uniform(58300, 60300, 600))       # variabile periodica: deve essere scartata
+    Fv = base * (1 + 0.5 * np.sin(2 * np.pi * tv / 37.0)) + rng.normal(0, 0.01 * base, tv.size)
+    zr += [{"oid": "888", "mjd": str(x), "mag": str(23.9 - 2.5 * np.log10(f)), "magerr": "0.01", "catflags": "0",
+            "filtercode": "zr", "ra": "150.01", "dec": "20.01"} for x, f in zip(tv, Fv)]
+    c_ztf = S.cerca_ztf(gal, zr)
+    v(len(c_ztf) == 1 and c_ztf[0]["id_fonte"] == "777", "ZTF: trova l'aumento di luce e scarta la variabile periodica")
+    # --- controlli, schede, pagina ---
+    cand = c_ps1 + c_ztf
+    for c in cand:
+        okc, _ = S.controlla(c, gal)
+        v(okc, f"{c['fonte']}: magnitudine assoluta {c['m_ass']:.1f} accettata")
+        c["gaia"], c["gaia_testo"] = S.giudica_gaia([])
+        c["nome"] = S.nome_candidato(c["ra"], c["dec"])
+        c["tns_nomi"] = None
+        c["qualita"] = S.qualita(c)
+    v(S.giudica_gaia([{"parallax_over_error": "12", "source_id": "1"}])[0] == "stella", "Gaia: riconosce una stella")
+    c_finto = dict(c_ps1[0]); c_finto["picco_mag"] = 9.0
+    v(not S.controlla(c_finto, gal)[0], "scarta una sorgente troppo luminosa per una supernova")
+    for c in cand:
+        cart = S.salva_candidato(c, gal, d, con_immagine=False)
+        S.aggiungi_csv(d / S.FILE_CANDIDATI, S.riga_candidato(c, gal, cart.relative_to(d).as_posix()), S.CAMPI_CANDIDATI)
+        testo = (cart / "tns_report.txt").read_text(encoding="utf-8")
+        v("Discovery date (UT)" in testo and "Last non-detection" in testo and "NGC 9999" in testo,
+          f"scheda TNS in inglese ({c['fonte']})")
+        try:
+            import matplotlib  # noqa: F401
+            v((cart / "curva.png").exists(), "grafico della curva di luce")
+        except ImportError:
+            print("[--] matplotlib assente: grafico non provato")
+    S.scrivi_pagina(d, {"stato": "prova", "ora": "adesso"})
+    v((d / S.FILE_PAGINA).exists() and "SNC J" in (d / S.FILE_PAGINA).read_text(encoding="utf-8"), "pagina risultati.html")
+    v(S.nome_candidato(150.0, 20.0) == "SNC J100000.0+200000", "nome del candidato dalle coordinate")
+    print(("PROVA SUPERATA: " if ok else "PROVA FALLITA: ") + str(d))
+    return ok
+
+
+# =============================================================================
+# DIAGNOSI CON LA RETE (supernove note)
+# =============================================================================
+def diagnosi(cartella):
+    cartella = Path(cartella)
+    cartella.mkdir(parents=True, exist_ok=True)
+    cfg = carica_config(cartella) if (cartella / "sn_config.json").exists() else dict(CONFIG_PREDEFINITA)
+    out = []
+
+    def scrivi(s=""):
+        print(s, flush=True)
+        out.append(s)
+
+    def passo(nome, f):
+        t0 = time.time()
+        try:
+            r = f()
+            scrivi(f"[SI] {nome} ({time.time() - t0:.1f} s): {r}")
+            return True
+        except Exception as e:                       # noqa: BLE001
+            scrivi(f"[NO] {nome} ({time.time() - t0:.1f} s): {type(e).__name__}: {str(e)[:300]}")
+            return False
+
+    scrivi("=" * 72)
+    scrivi(f"  SUPERNOVE {S.VERSIONE} - diagnosi con la rete      {S.COPYRIGHT}")
+    scrivi("  " + datetime.now().strftime("%d/%m/%Y %H:%M"))
+    scrivi("=" * 72)
+
+    def leda():
+        r = S.interroga_leda("objtype='G' and v>500 and v<1500 and de2000>-30 and logd25>1.5 "
+                             "and al2000>=10.6 and al2000<10.9")
+        g = [S.galassia_da_riga(x) for x in r]
+        g = [x for x in g if x]
+        colonne = list(r[0].keys()) if r else []
+        return f"{len(g)} galassie (atteso: M95, M96, M105...): " + ", ".join(x["nome"] for x in g[:6]) + f" · colonne {colonne}"
+    passo("HyperLEDA: galassie attorno a M95", leda)
+
+    # SN 2012aw in M95 (tipo II, marzo 2012): vista da Pan-STARRS 3pi
+    m95 = {"pgc": "32007", "nome": "NGC 3351 (M95)", "ra": 160.9906, "dec": 11.7038, "v": 778.0, "mod": 30.0, "raggio": 222.0}
+    sn_ra, sn_dec = 160.97400, 11.67164
+    trovati = {}
+
+    def ps1():
+        r = S.rilevazioni_ps1(sn_ra, sn_dec, 60)
+        colonne = list(r[0].keys()) if r else []
+        c = S.cerca_ps1(m95, r)
+        vicini = [x for x in c if S.distanza_arcsec(x["ra"], x["dec"], sn_ra, sn_dec) < 3]
+        trovati["ps1"] = vicini
+        esito = "SN 2012aw RITROVATA" if vicini else "SN 2012aw NON ritrovata"
+        dett = ""
+        if vicini:
+            x = vicini[0]
+            S.controlla(x, m95)
+            dett = f" (picco {x['picco_filtro']}={x['picco_mag']:.1f}, M={x['m_ass']:.1f}, {x['notti']} notti, non vista {x['nd_prima']}+{x['nd_dopo']} notti)"
+        return f"{len(r)} rilevazioni, {len(c)} candidati nel cono · {esito}{dett} · colonne {colonne}"
+    passo("Pan-STARRS DR2: rilevazioni attorno a SN 2012aw (M95)", ps1)
+
+    # SN 2023ixf in M101 (tipo II, maggio 2023): ZTF
+    m101 = {"pgc": "50063", "nome": "NGC 5457 (M101)", "ra": 210.8023, "dec": 54.3490, "v": 241.0, "mod": 29.1, "raggio": 864.0}
+    x_ra, x_dec = 210.91067, 54.31165
+
+    def ztf():
+        r = S.curve_ztf(x_ra, x_dec, 15)
+        colonne = list(r[0].keys())[:12] if r else []
+        oid = {x.get("oid") for x in r}
+        c = S.cerca_ztf(m101, r)
+        vicini = [x for x in c if S.distanza_arcsec(x["ra"], x["dec"], x_ra, x_dec) < 3]
+        trovati["ztf"] = vicini
+        return (f"{len(r)} punti, {len(oid)} oggetti, {len(c)} candidati · SN 2023ixf "
+                f"{'RITROVATA' if vicini else 'non ritrovata (normale se troppo luminosa per ZTF o senza sorgente sotto)'} · colonne {colonne}")
+    passo("ZTF DR (IRSA): curve di luce attorno a SN 2023ixf (M101)", ztf)
+
+    def gaia():
+        r = S.gaia_vicino(sn_ra, sn_dec, 2.0)
+        return f"{len(r)} sorgenti entro 2\" · giudizio: {S.giudica_gaia(r)[0] or 'nessuna stella'}"
+    passo("Gaia DR3: posizione di SN 2012aw", gaia)
+
+    tipo = S.marcatore_tns(cfg)[0]
+    if tipo:
+        passo(f"TNS ({tipo}): SN 2012aw", lambda: f"nomi trovati: {S.cerca_tns(sn_ra, sn_dec, cfg)} (atteso 2012aw)")
+    else:
+        scrivi("[--] TNS: non configurato (manca ID e nome utente o bot in sn_config.json) - controllo saltato")
+
+    def tns_anonimo():
+        par = {"ra": f"{sn_ra:.5f}", "decl": f"{sn_dec:.5f}", "radius": "5", "coords_unit": "arcsec", "format": "csv"}
+        d = S.scarica(S.URL_TNS_WEB + "?" + S.urllib.parse.urlencode(par), 60, tentativi=1)
+        return f"{len(d)} byte · contiene 2012aw: {'sì' if b'2012aw' in d else 'no'}"
+    passo("TNS: ricerca senza identificativo (solo per sapere se è permessa)", tns_anonimo)
+
+    def legacy():
+        j = S.immagine_legacy(sn_ra, sn_dec)
+        return f"immagine {len(j)} byte" if j else "nessuna immagine"
+    passo("Legacy Survey: immagine della galassia", legacy)
+
+    for k, gal in (("ps1", m95), ("ztf", m101)):
+        for c in trovati.get(k, [])[:1]:
+            S.controlla(c, gal)
+            c["gaia"], c["gaia_testo"] = "", ""
+            c["nome"] = S.nome_candidato(c["ra"], c["dec"])
+            c["tns_nomi"] = None
+            c["qualita"] = S.qualita(c)
+            cart = S.salva_candidato(c, gal, cartella / "diagnosi")
+            scrivi(f"     scheda di prova: {cart}")
+    scrivi("-" * 72)
+    scrivi("Copia questo risultato nella chat Supernove (o scrivi «fatto»).")
+    try:
+        (cartella / "diagnosi_risultato.txt").write_text("\n".join(out) + "\n", encoding="utf-8")
+        print(f"\nSalvato in: {cartella / 'diagnosi_risultato.txt'}")
+    except OSError:
+        pass
+
+
+if __name__ == "__main__":
+    if "--prova" in sys.argv:
+        sys.exit(0 if prova() else 1)
+    argomenti = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if "--diagnosi" in sys.argv:
+        diagnosi(argomenti[0] if argomenti else Path(__file__).resolve().parent)
+    else:
+        main(argomenti[0] if argomenti else os.environ.get("SN_DATI", "/dati"))

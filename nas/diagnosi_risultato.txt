@@ -1,0 +1,13 @@
+========================================================================
+  SUPERNOVE 1.0 - diagnosi con la rete      © 2026 Edoardo Battistel
+  07/11/2026 12:26
+========================================================================
+[SI] HyperLEDA: galassie attorno a M95 (0.2 s): 15 galassie (atteso: M95, M96, M105...): NGC3447, NGC3365, NGC3344, NGC3423, NGC3368, NGC3359 · colonne ['pgc', 'objname', 'al2000', 'de2000', 'logd25', 'v', 'modbest']
+[SI] Pan-STARRS DR2: rilevazioni attorno a SN 2012aw (M95) (1.6 s): 2135 rilevazioni, 0 candidati nel cono · SN 2012aw NON ritrovata · colonne ['objID', 'detectID', 'filterID', 'obsTime', 'ra', 'dec', 'psfFlux', 'psfFluxErr', 'psfQfPerfect']
+[SI] ZTF DR (IRSA): curve di luce attorno a SN 2023ixf (M101) (32.5 s): 10385 punti, 36 oggetti, 2 candidati · SN 2023ixf non ritrovata (normale se troppo luminosa per ZTF o senza sorgente sotto) · colonne ['oid', 'expid', 'hjd', 'mjd', 'mag', 'magerr', 'catflags', 'filtercode', 'ra', 'dec', 'chi', 'sharp']
+[SI] Gaia DR3: posizione di SN 2012aw (73.5 s): 0 sorgenti entro 2" · giudizio: nessuna stella
+[--] TNS: non configurato (manca ID e nome utente o bot in sn_config.json) - controllo saltato
+[SI] TNS: ricerca senza identificativo (solo per sapere se è permessa) (1.1 s): 736 byte · contiene 2012aw: sì
+[SI] Legacy Survey: immagine della galassia (6.9 s): immagine 6705 byte
+------------------------------------------------------------------------
+Copia questo risultato nella chat Supernove (o scrivi «fatto»).
