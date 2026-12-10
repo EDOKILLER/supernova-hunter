@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.4 - motore di ricerca
+SUPERNOVE 1.5 - motore di ricerca
 =================================
 © 2026 Edoardo Battistel
 
@@ -38,9 +38,9 @@ from pathlib import Path
 import numpy as np
 
 NOME_PROGRAMMA = "Supernove"
-VERSIONE = "1.4"
+VERSIONE = "1.5"
 COPYRIGHT = "© 2026 Edoardo Battistel"
-UA = "Supernove/1.4 (amateur astronomy software)"
+UA = "Supernove/1.5 (amateur astronomy software)"
 
 FILE_GALASSIE = "galassie.csv"
 FILE_FATTE = "galassie_fatte.txt"
@@ -399,6 +399,7 @@ def cerca_ztf(gal, righe, log=None):
         per_oid.setdefault(r.get("oid", ""), []).append((t, m, e, (r.get("filtercode") or "z?")[-1],
                                                         num(r.get("ra")), num(r.get("dec"))))
     cand = []
+    tutte = {}                                            # oid -> (filtro, t, z): per i periodi difettosi
     for oid, p in per_oid.items():
         if len(p) < 30:
             continue
@@ -410,6 +411,7 @@ def cerca_ztf(gal, righe, log=None):
         mad = 1.4826 * float(np.median(np.abs(F - base)))
         rum = np.sqrt(np.maximum(mad, 1e-9) ** 2 + sF ** 2)
         z = (F - base) / rum
+        tutte[oid] = (p[0][3], t, z)
         alti = np.where(z > 5)[0]
         if len(alti) < 5 or np.mean(z < -5) > 0.02:
             continue
@@ -451,7 +453,20 @@ def cerca_ztf(gal, righe, log=None):
             "base_mag": float(23.9 - 2.5 * math.log10(max(base, 1e-6))),
             "strumento": "P48 - ZTF-Cam", "gruppo_dati": "ZTF",
         })
-    return contemporanei(unisci(cand))
+    # 1.5: 42 dei 61 candidati ZTF del NAS cadevano a dic 2019, gen 2020, dic 2020: periodi con dati difettosi.
+    buoni = []
+    for c in cand:
+        a, b = c["prima_ril"], c["ultima_ril"]
+        altre = 0
+        for oid, (f, t, z) in tutte.items():
+            if oid == c["id_fonte"] or f != c["picco_filtro"]:
+                continue
+            dentro = (t >= a) & (t <= b)
+            if dentro.sum() >= 5 and float(np.median(z[dentro])) > 2.5:
+                altre += 1
+        if altre < 2:
+            buoni.append(c)
+    return contemporanei(unisci(buoni))
 
 
 def contemporanei(cand, raggio=20.0):
@@ -604,6 +619,89 @@ def link_ps1(ra, dec):
 
 
 # =============================================================================
+# ELENCHI STORICI "BRIGHT SUPERNOVAE" (supernove e PSN 2008-2015, spesso assenti da TNS)
+# =============================================================================
+URL_STORICHE = ["https://rochesterastronomy.org/sn{anno}/snlocations.html",
+                "https://www.physics.purdue.edu/brightsupernovae/sn{anno}/snlocations.html"]
+ANNI_STORICI = range(2008, 2016)
+FILE_STORICHE = "storiche.csv"
+_RIGA_STORICA = re.compile(r"(\d\d:\d\d:\d\d(?:\.\d+)?)\s+([+-]\d\d:\d\d:\d\d(?:\.\d+)?)\s+(\d{1,2}\.\d+)\s+"
+                           r"([+-]?\d{1,2}\.\d+)\s+(\d{4}/\d\d/\d\d(?:\.\d*)?)(.*)")
+
+
+def leggi_storiche(testo):
+    """Righe dell'elenco 'Bright Supernovae' -> [(ra_gradi, dec, nome, data)].
+    1.5: i 3 migliori candidati del NAS erano PSN del 2011-2013 note qui ma non in TNS."""
+    out = []
+    # formato vero (pagina salvata il 13/11/2026): tabella HTML, una riga <tr> con celle <td>
+    for riga in re.findall(r"<tr[^>]*>(.*?)</tr>", testo, re.S | re.I):
+        celle = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", riga, re.S | re.I)]
+        if len(celle) < 10 or not re.fullmatch(r"\d{1,2}\.\d+", celle[2]) or not re.fullmatch(r"[+-]?\d{1,2}\.\d+", celle[3]):
+            continue
+        nome = celle[9] or "?"
+        if re.fullmatch(r"\d{4}[a-z]{1,3}", nome):
+            nome = "SN " + nome
+        out.append((float(celle[2]) * 15.0, float(celle[3]), nome, celle[4][:10]))
+    if out:
+        return out
+    for riga in re.sub(r"<br\s*/?>", "\n", testo).splitlines():
+        m = _RIGA_STORICA.search(riga)
+        if not m:
+            continue
+        resto = m.group(6)
+        nome = re.search(r">\s*([^<>]+?)\s*</a>", resto) or re.search(r"\[([^\]]+)\]", resto)
+        nome = nome.group(1).strip() if nome else "?"
+        if re.fullmatch(r"\d{4}[a-z]{1,3}", nome):
+            nome = "SN " + nome
+        out.append((float(m.group(3)) * 15.0, float(m.group(4)), nome, m.group(5)[:10]))
+    return out
+
+
+def elenco_storico(cartella, log=print):
+    """Scarica (una volta) gli elenchi 2008-2015 e li tiene in storiche.csv. Restituisce (elenco, anni_mancanti)."""
+    p = Path(cartella) / FILE_STORICHE
+    elenco, anni = [], set()
+    if p.exists():
+        with open(p, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                elenco.append((float(r["ra"]), float(r["dec"]), r["nome"], r["data"]))
+                anni.add(int(r["anno"]))
+    mancanti = [a for a in ANNI_STORICI if a not in anni]
+    nuovi = []
+    for a in mancanti:
+        for modello in URL_STORICHE:
+            try:
+                righe = leggi_storiche(scarica(modello.format(anno=a), 120, tentativi=1).decode("utf-8", "replace"))
+            except Exception:                        # noqa: BLE001
+                continue
+            if len(righe) > 50:
+                nuovi += [(x, a) for x in righe]
+                log(f"Elenco Bright Supernovae {a}: {len(righe)} oggetti")
+                break
+        time.sleep(2)
+    if nuovi:
+        nuovo_file = not p.exists()
+        with open(p, "a", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            if nuovo_file:
+                w.writerow(["ra", "dec", "nome", "data", "anno"])
+            for (ra, dec, nome, data), a in nuovi:
+                w.writerow([f"{ra:.6f}", f"{dec:.6f}", nome, data, a])
+        elenco += [x for x, _ in nuovi]
+        anni |= {a for _, a in nuovi}
+    return elenco, [a for a in ANNI_STORICI if a not in anni]
+
+
+def cerca_storiche(ra, dec, elenco, raggio=10.0):
+    cd = math.cos(math.radians(dec))
+    out = []
+    for r2, d2, nome, data in elenco:
+        if abs(d2 - dec) * 3600 < raggio and abs(r2 - ra) * cd * 3600 < raggio and distanza_arcsec(ra, dec, r2, d2) < raggio:
+            out.append(f"{nome} ({data[:4]})")
+    return out
+
+
+# =============================================================================
 # QUALITÀ, SCHEDA PER TNS (in inglese), GRAFICO
 # =============================================================================
 def qualita(c):
@@ -620,7 +718,7 @@ def qualita(c):
         q -= 15
     if c.get("contemporanei"):
         q -= 30
-    if c.get("tns_nomi"):
+    if c.get("tns_nomi") or c.get("storiche"):
         q -= 30
     return int(max(0, min(100, q)))
 
@@ -788,6 +886,7 @@ def analizza_galassia(gal, cfg, log=print):
                 raise
             c["tns_nomi"] = None
             note.append(f"TNS non controllato: {e}")
+        c["storiche"] = cerca_storiche(c["ra"], c["dec"], cfg.get("_storiche") or [])
         c["qualita"] = qualita(c)
         buoni.append(c)
         time.sleep(1)
@@ -804,6 +903,8 @@ CAMPI_CANDIDATI = ["nome", "qualita", "fonte", "galassia", "pgc", "ra", "dec", "
 
 
 def stato_tns(c):
+    if c.get("storiche"):
+        return "GIÀ NOTA: " + ", ".join((c.get("tns_nomi") or []) + c["storiche"])
     if c.get("tns_nomi") is None:
         return "da controllare"
     return ("GIÀ IN TNS: " + ", ".join(c["tns_nomi"])) if c["tns_nomi"] else "non in TNS"
@@ -846,6 +947,21 @@ def scrivi_candidati(cartella, righe):
     os.replace(tmp, p)
 
 
+def segna_periodi_ztf(cand, giorni=10, soglia=4):
+    """Candidati ZTF di settimane 'affollate' (altri >=4 candidati ZTF in tutto il cielo entro 10 giorni)."""
+    def g(r):
+        try:
+            return datetime.strptime(r["scoperta"], "%Y-%m-%d").toordinal()
+        except (ValueError, KeyError):
+            return None
+    z = [(r, g(r)) for r in cand if r.get("fonte") == "ZTF"]
+    for r, d in z:
+        if d is None:
+            continue
+        vicini = sum(1 for o, d2 in z if o is not r and d2 is not None and abs(d2 - d) <= giorni)
+        r["_sospetto"] = vicini >= soglia
+
+
 def _e(s):
     return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;"))
 
@@ -853,7 +969,8 @@ def _e(s):
 def scrivi_pagina(cartella, stato=None):
     cartella = Path(cartella)
     cand = leggi_candidati(cartella)
-    cand.sort(key=lambda r: (r["tns"].startswith("GIÀ"), -int(num(r["qualita"], 0))))
+    segna_periodi_ztf(cand)
+    cand.sort(key=lambda r: (r["tns"].startswith("GIÀ") or r.get("_sospetto", False), -int(num(r["qualita"], 0))))
     fatte = 0
     pf = cartella / FILE_FATTE
     if pf.exists():
@@ -866,7 +983,7 @@ def scrivi_pagina(cartella, stato=None):
     blocchi = []
     for r in cand:
         ra, dec = float(r["ra"]), float(r["dec"])
-        gia = r["tns"].startswith("GIÀ")
+        gia = r["tns"].startswith("GIÀ") or r.get("_sospetto", False)
         colore = "#7a7a7a" if gia else ("#1b7f3b" if r["tns"] == "non in TNS" else "#b36b00")
         blocchi.append(f"""
 <div class="c{' gia' if gia else ''}">
@@ -875,7 +992,8 @@ def scrivi_pagina(cartella, stato=None):
  picco {_e(r['picco_filtro'])} = {_e(r['picco_mag'])} (M ≈ {_e(r['m_ass'])}) · {_e(r['notti'])} notti ·
  non vista {_e(r['nd_prima'])} notti prima e {_e(r['nd_dopo'])} dopo · a {_e(r['offset'])}″ dal centro
  {'· <b>NUCLEARE</b> (forse nucleo attivo)' if r['nucleare'] == 'sì' else ''} {'· Gaia: sorgente persistente' if r['gaia'] == 'persistente' else ''}
- {'· <b>POSIZIONE INCERTA</b> (altre sorgenti vicine accese insieme)' if r.get('contemporanei') not in (None, '', '0') else ''}</p>
+ {'· <b>POSIZIONE INCERTA</b> (altre sorgenti vicine accese insieme)' if r.get('contemporanei') not in (None, '', '0') else ''}
+ {'· <b>PERIODO ZTF SOSPETTO</b> (molti candidati ZTF nelle stesse settimane)' if r.get('_sospetto') else ''}</p>
  <img src="{_e(r['cartella'])}/curva.png" alt="curva di luce">
  <p class="l"><a href="{_e(r['cartella'])}/tns_report.txt">Scheda per TNS (inglese)</a> ·
  <a href="{_e(link_tns(ra, dec))}">Cerca su TNS</a> · <a href="{_e(link_legacy(ra, dec))}">Legacy Survey</a> ·
@@ -900,7 +1018,7 @@ a{{color:#0b5cad}} .l{{font-size:18px}} footer{{margin-top:30px;color:#999;font-
 {st}
 <div class="box">Prima di segnalare: apri «Cerca su TNS» (nessun oggetto entro 10-15″), guarda le immagini Pan-STARRS delle singole notti
 (la sorgente deve esserci nelle notti della curva e mancare nelle altre) e Legacy Survey (oggi non deve esserci una stella).
-Le candidate in grigio sono già in TNS. Una segnalazione al giorno, partendo dalla qualità più alta.</div>
+Le candidate in grigio sono già note (TNS o elenchi Bright Supernovae 2008-2015) o di periodi ZTF sospetti. Una segnalazione al giorno, partendo dalla qualità più alta.</div>
 {''.join(blocchi) if blocchi else '<p>Ancora nessun candidato.</p>'}
 <footer>{NOME_PROGRAMMA} {VERSIONE} · {COPYRIGHT}</footer>
 </body></html>"""

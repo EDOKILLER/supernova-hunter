@@ -1,0 +1,14 @@
+========================================================================
+  SUPERNOVE 1.5 - diagnosi con la rete      © 2026 Edoardo Battistel
+  13/11/2026 19:59
+========================================================================
+[SI] HyperLEDA: galassie attorno a M95 (0.3 s): 15 galassie (atteso: M95, M96, M105...): NGC3447, NGC3365, NGC3344, NGC3423, NGC3368, NGC3359 · colonne ['pgc', 'objname', 'al2000', 'de2000', 'logd25', 'v', 'modbest']
+[SI] Pan-STARRS DR2: rilevazioni attorno a SN 2012aw (M95) (2.4 s): 2135 rilevazioni, 1 candidati nel cono · SN 2012aw RITROVATA (picco y=13.2, M=-16.8, 9 notti, non vista 17+4 notti, ultima notte senza: 2012-03-13, attesa 2012-03-13) · colonne ['objID', 'detectID', 'filterID', 'obsTime', 'ra', 'dec', 'psfFlux', 'psfFluxErr', 'psfQfPerfect']
+[SI] ZTF DR (IRSA): curve di luce attorno a SN 2023ixf (M101) (31.1 s): 10385 punti, 36 oggetti, 1 candidati ['8" -> TNS [\'SN 2023ixf\'] (posizione incerta)'] (atteso: 1 candidato, già in TNS come 2023ixf) · colonne ['oid', 'mjd', 'mag', 'magerr', 'catflags', 'filtercode', 'ra', 'dec']
+[SI] Gaia DR3: posizione di SN 2012aw (0.5 s): 0 sorgenti entro 2" · giudizio: nessuna stella
+[SI] TNS (anonimo): SN 2012aw (101.1 s): nomi trovati: ['SN 2012aw'] (atteso 2012aw)
+[SI] Elenco Bright Supernovae (rochesterastronomy.org) (2.1 s): 0 oggetti nel 2013 · ESO440-011: [] (atteso PSN J11484578-2817312)
+[SI] Legacy Survey: immagine della galassia (1.3 s): immagine 6705 byte
+     scheda di prova: /home/edo/Claude/Astropy/programma_supernove/versione_1.5/nas/diagnosi/candidati/SNC_J104353_7+114017
+------------------------------------------------------------------------
+Copia questo risultato nella chat Supernove (o scrivi «fatto»).

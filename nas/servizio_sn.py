@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.4 - SERVIZIO PER IL NAS (senza finestra)
+SUPERNOVE 1.5 - SERVIZIO PER IL NAS (senza finestra)
 ====================================================
 © 2026 Edoardo Battistel
 
@@ -117,6 +117,24 @@ def ricontrolla_tns(cartella, cfg, st):
         st.log(f"Ricontrollati su TNS {cambiate} candidati")
 
 
+def ricontrolla_storiche(cartella, elenco, st):
+    """1.5: i candidati già trovati vengono confrontati con gli elenchi Bright Supernovae 2008-2015."""
+    if not elenco:
+        return
+    righe = S.leggi_candidati(cartella)
+    cambiate = 0
+    for r in righe:
+        if r.get("tns", "").startswith("GIÀ"):
+            continue
+        nomi = S.cerca_storiche(float(r["ra"]), float(r["dec"]), elenco)
+        if nomi:
+            r["tns"] = "GIÀ NOTA: " + ", ".join(nomi)
+            cambiate += 1
+    if cambiate:
+        S.scrivi_candidati(cartella, righe)
+    st.log(f"Ricontrollo con gli elenchi Bright Supernovae: {cambiate} candidati già trovati risultano già noti")
+
+
 def main(cartella):
     cartella = Path(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
@@ -145,6 +163,12 @@ def main(cartella):
             st.aggiorna(stato="elenco delle galassie")
             galassie = S.elenco_galassie(cartella, cfg, st.log)
             ricontrolla_tns(cartella, cfg, st)
+            if not cfg.get("_storiche"):
+                elenco, mancanti = S.elenco_storico(cartella, st.log)
+                cfg["_storiche"] = elenco
+                st.log(f"Elenchi Bright Supernovae: {len(elenco)} oggetti" +
+                       (f" (anni non scaricati: {mancanti}, riprovo al prossimo avvio)" if mancanti else ""))
+                ricontrolla_storiche(cartella, elenco, st)
         except S.ReteAssente as e:
             st.aggiorna(stato="in attesa della rete", rete=False)
             st.log(f"Rete assente ({e}): riprovo tra 10 minuti")
@@ -317,6 +341,28 @@ def prova():
     pp = sorted((t, b, m, 0.01) for t, b, m, qf in SN2012AW if qf >= 0.85)
     v(S.forma_da_supernova(pp)[0], "SN 2012aw ha la forma di una supernova")
     v(len(S.leggi_csv("a,b,c\n1,2,3\n", colonne=["a", "c"])[0]) == 2, "lettura CSV con le sole colonne utili")
+    # 1.5: elenco Bright Supernovae (riga vera del 2013) e confronto con il candidato vero di ESO440-011
+    riga = ('11:48:45.78 -28:17:31.2 11.8127165 -28.292000 2013/11/27.320 ESO 440-G11 2.0W 5.0N Ic 16.2 '
+            '<a href="J11484578-2817312.html">PSN J11484578-2817312</a>\n'
+            '01:20:31.94 +12:03:12.2 01.3422055 +12.053389 2013/09/24.620 Anonymous 1.0E 5.0S Ia 17.9 [2013fo](x.html)\n')
+    el = S.leggi_storiche(riga)
+    v(len(el) == 2 and el[0][2] == "PSN J11484578-2817312" and el[1][2] == "SN 2013fo", "lettura dell'elenco Bright Supernovae")
+    v(S.cerca_storiche(177.190702, -28.292049, el) == ["PSN J11484578-2817312 (2013)"], "ESO440-011: riconosciuta come PSN già nota")
+    html = ('<tr><td>11:48:45.78</td><td>-28:17:31.2</td><td>11.8127165</td><td>-28.292000</td><td>2013/11/27.320</td>'
+            '<td>ESO 440-G11</td><td align="center">2.0W 5.0N</td><td>Ic</td><td>16.2</td><td><a href="../sn2013/index.html'
+            '#PSNJ11484578-2817312" target="_self">PSN J11484578-2817312</a></td><td></td></tr>\n')
+    v(S.leggi_storiche(html) == [(11.8127165 * 15, -28.292, "PSN J11484578-2817312", "2013/11/27")],
+      "lettura della tabella HTML vera di rochesterastronomy.org")
+    # 1.5: periodo ZTF difettoso: tre sorgenti del cono si accendono insieme -> nessun candidato
+    zr3 = []
+    for oid, dra in (("C", 0.0), ("D", 0.01), ("E", -0.01)):
+        Fc = base + 3 * base * np.exp(-np.maximum(t - 59190, 0) / 30.0) * (t > 59190) + rng.normal(0, 0.01 * base, t.size)
+        zr3 += [{"oid": oid, "mjd": str(x), "mag": str(23.9 - 2.5 * np.log10(f)), "magerr": "0.01", "catflags": "0",
+                 "filtercode": "zr", "ra": str(150.0 + dra), "dec": "20.0"} for x, f in zip(t, Fc)]
+    v(S.cerca_ztf(gal, zr3) == [], "ZTF: scarta i periodi in cui si accendono anche le altre sorgenti del campo")
+    righe_p = [{"fonte": "ZTF", "scoperta": f"2020-12-{10 + k:02d}"} for k in range(5)] + [{"fonte": "ZTF", "scoperta": "2021-06-01"}]
+    S.segna_periodi_ztf(righe_p)
+    v(all(r["_sospetto"] for r in righe_p[:5]) and not righe_p[5]["_sospetto"], "pagina: periodi ZTF affollati segnati come sospetti")
     S.scrivi_pagina(d, {"stato": "prova", "ora": "adesso"})
     v((d / S.FILE_PAGINA).exists() and "SNC J" in (d / S.FILE_PAGINA).read_text(encoding="utf-8"), "pagina risultati.html")
     v(S.nome_candidato(150.0, 20.0) == "SNC J100000.0+200000", "nome del candidato dalle coordinate")
@@ -476,6 +522,11 @@ def diagnosi(cartella):
         passo(f"TNS ({tipo}): SN 2012aw", lambda: f"nomi trovati: {S.cerca_tns(sn_ra, sn_dec, cfg)} (atteso 2012aw)")
     else:
         scrivi("[--] TNS: non configurato (manca ID e nome utente o bot in sn_config.json) - controllo saltato")
+
+    def storiche():
+        el = S.leggi_storiche(S.scarica(S.URL_STORICHE[0].format(anno=2013), 120, tentativi=1).decode("utf-8", "replace"))
+        return f"{len(el)} oggetti nel 2013 · ESO440-011: {S.cerca_storiche(177.190702, -28.292049, el)} (atteso PSN J11484578-2817312)"
+    passo("Elenco Bright Supernovae (rochesterastronomy.org)", storiche)
 
     def legacy():
         j = S.immagine_legacy(sn_ra, sn_dec)
