@@ -1,4 +1,4 @@
-# Supernove 1.0 - servizio per NAS UGREEN (app Docker -> Progetto -> Crea)
+# Supernove 1.1 - servizio per NAS UGREEN (app Docker -> Progetto -> Crea)
 # © 2026 Edoardo Battistel
 services:
   supernove:

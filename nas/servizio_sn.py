@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.0 - SERVIZIO PER IL NAS (senza finestra)
+SUPERNOVE 1.1 - SERVIZIO PER IL NAS (senza finestra)
 ====================================================
 © 2026 Edoardo Battistel
 
@@ -41,7 +41,8 @@ CONFIG_PREDEFINITA = {
     "raggio_max_ps1": 180, "raggio_max_ztf": 90, "pausa": 2,
     "tns_user_id": "", "tns_user_name": "",
     "tns_bot_id": "", "tns_bot_name": "", "tns_api_key": "",
-    "_tns": "Per il controllo dei doppioni: ID e nome utente TNS (pagina del profilo) oppure i dati del bot.",
+    "tns_senza_account": True,
+    "_tns": "Doppioni: senza dati usa la ricerca pubblica di TNS; con ID e nome utente (profilo TNS) o con il bot è più corretto.",
     "ore_di_pausa_a_fine_giro": 168,
 }
 
@@ -277,11 +278,64 @@ def prova():
             v((cart / "curva.png").exists(), "grafico della curva di luce")
         except ImportError:
             print("[--] matplotlib assente: grafico non provato")
+    # --- dati VERI di SN 2012aw in M95 (Pan-STARRS DR2, scaricati il 7/11/2026) ---
+    v(prova_2012aw(), "Pan-STARRS: ritrova SN 2012aw dai dati veri (722 giorni di rilevazioni)")
+    # --- ZTF: due sorgenti vicine accese insieme = un solo evento, posizione incerta ---
+    zr2 = []
+    for oid, dra, amp in (("A", 0.0, 6.0), ("B", 0.0025, 2.0)):
+        Fc = base + amp * base * np.exp(-np.maximum(t - 59000, 0) / 40.0) * (t > 59000) + rng.normal(0, 0.01 * base, t.size)
+        zr2 += [{"oid": oid, "mjd": str(x), "mag": str(23.9 - 2.5 * np.log10(f)), "magerr": "0.01", "catflags": "0",
+                 "filtercode": "zg", "ra": str(150.0 + dra), "dec": "20.0"} for x, f in zip(t, Fc)]
+    c2 = S.cerca_ztf(gal, zr2)
+    v(len(c2) == 1 and c2[0].get("contemporanei") == 1, "ZTF: due sorgenti vicine accese insieme diventano un evento «posizione incerta»")
+    v(S.marcatore_tns({})[0] == "anonimo", "TNS: ricerca pubblica senza account")
     S.scrivi_pagina(d, {"stato": "prova", "ora": "adesso"})
     v((d / S.FILE_PAGINA).exists() and "SNC J" in (d / S.FILE_PAGINA).read_text(encoding="utf-8"), "pagina risultati.html")
     v(S.nome_candidato(150.0, 20.0) == "SNC J100000.0+200000", "nome del candidato dalle coordinate")
     print(("PROVA SUPERATA: " if ok else "PROVA FALLITA: ") + str(d))
     return ok
+
+
+# Rilevazioni Pan-STARRS DR2 vere nel punto di SN 2012aw (MJD, filtro, mag, qf) e notti osservate nel cono di 60".
+SN2012AW = [(56014.3134, "i", 14.58, .50), (56014.3250, "i", 14.68, .59), (56016.4260, "g", 13.30, 1), (56016.4378, "g", 13.31, .99),
+            (56083.2441, "y", 13.17, 1), (56083.2564, "y", 13.18, 1), (56270.6063, "z", 15.82, .87), (56270.6185, "z", 15.83, .98),
+            (56288.5658, "z", 16.04, 1), (56288.5766, "z", 16.05, 1), (56354.4723, "r", 17.29, .98), (56354.4743, "r", 17.21, .92),
+            (56354.4839, "r", 17.28, .99), (56354.4859, "r", 17.25, .96), (56354.4964, "i", 17.29, .94), (56354.4986, "i", 17.26, .99),
+            (56354.5089, "i", 17.28, .97), (56354.5110, "i", 17.25, .99), (56357.3403, "g", 18.19, 1), (56357.3422, "g", 18.19, .69),
+            (56357.3519, "g", 18.14, 1), (56357.3538, "g", 18.17, 1), (56407.3087, "y", 18.32, 1), (56407.3093, "y", 18.50, 1),
+            (56407.3211, "y", 18.28, 1), (56407.3217, "y", 18.42, 1), (56439.2835, "z", 17.98, .84), (56630.6322, "z", 20.52, 1),
+            (56736.4721, "r", 21.18, 1)]
+NOTTI_M95 = {"g": "2010-02-14 2011-02-03 2011-02-04 2012-03-13 2012-03-30 2013-03-06",
+             "i": "2010-02-23 2011-02-14 2012-03-28 2013-03-03 2014-02-10 2014-03-06 2015-02-01",
+             "r": "2010-02-19 2011-02-03 2011-02-04 2011-02-05 2012-03-13 2013-03-03 2014-03-20",
+             "y": "2010-12-31 2011-04-22 2012-01-02 2012-06-05 2012-12-23 2013-04-25 2013-05-24 2013-12-17",
+             "z": "2011-01-02 2011-04-22 2012-01-02 2012-12-09 2012-12-27 2013-05-27 2013-12-04 2013-12-15 2015-01-13 2015-01-14 2015-01-15"}
+
+
+def prova_2012aw():
+    from datetime import date
+    fid = {v: k for k, v in S.FILTRI_PS1.items()}
+    righe = []
+    for t, b, m, qf in SN2012AW:
+        fl = 3631 * 10 ** (-0.4 * m)
+        righe.append({"objID": "SN", "obsTime": str(t), "filterID": str(fid[b]), "psfFlux": str(fl), "psfFluxErr": str(fl / 100),
+                      "psfQfPerfect": str(qf), "ra": "160.97400", "dec": "11.67164"})
+    for b, testo in NOTTI_M95.items():                  # una stella del campo, vista in tutte le notti
+        for g in testo.split():
+            mjd = (date.fromisoformat(g) - date(1858, 11, 17)).days + 0.4
+            fl = 3631 * 10 ** (-0.4 * 19.0)
+            righe.append({"objID": "STELLA", "obsTime": str(mjd), "filterID": str(fid[b]), "psfFlux": str(fl),
+                          "psfFluxErr": str(fl / 50), "psfQfPerfect": "1", "ra": "160.98", "dec": "11.68"})
+    m95 = {"pgc": "32007", "nome": "M95", "ra": 160.9906, "dec": 11.7038, "v": 778.0, "mod": 30.0, "raggio": 222.0}
+    c = S.cerca_ps1(m95, righe)
+    sn = [x for x in c if x["id_fonte"] == "SN"]
+    if not sn or len(c) != 1:
+        return False
+    x = sn[0]
+    ok, _ = S.controlla(x, m95)
+    print(f"     SN 2012aw: {x['notti']} notti, picco {x['picco_filtro']}={x['picco_mag']:.2f} (M={x['m_ass']:.1f}), "
+          f"ultima non rilevazione {S.mjd_data(x['ultima_nd'], False)} (scoperta ufficiale 2012-03-16)")
+    return ok and S.mjd_data(x["ultima_nd"], False) == "2012-03-13"
 
 
 # =============================================================================
@@ -332,12 +386,13 @@ def diagnosi(cartella):
         c = S.cerca_ps1(m95, r)
         vicini = [x for x in c if S.distanza_arcsec(x["ra"], x["dec"], sn_ra, sn_dec) < 3]
         trovati["ps1"] = vicini
-        esito = "SN 2012aw RITROVATA" if vicini else "SN 2012aw NON ritrovata"
+        esito = "SN 2012aw RITROVATA" if vicini else "SN 2012aw NON ritrovata (PROBLEMA)"
         dett = ""
         if vicini:
             x = vicini[0]
             S.controlla(x, m95)
-            dett = f" (picco {x['picco_filtro']}={x['picco_mag']:.1f}, M={x['m_ass']:.1f}, {x['notti']} notti, non vista {x['nd_prima']}+{x['nd_dopo']} notti)"
+            dett = (f" (picco {x['picco_filtro']}={x['picco_mag']:.1f}, M={x['m_ass']:.1f}, {x['notti']} notti, non vista {x['nd_prima']}+{x['nd_dopo']} notti, "
+                    f"ultima notte senza: {S.mjd_data(x['ultima_nd'], False) if x.get('ultima_nd') else '-'}, attesa 2012-03-13)")
         return f"{len(r)} rilevazioni, {len(c)} candidati nel cono · {esito}{dett} · colonne {colonne}"
     passo("Pan-STARRS DR2: rilevazioni attorno a SN 2012aw (M95)", ps1)
 
@@ -352,8 +407,15 @@ def diagnosi(cartella):
         c = S.cerca_ztf(m101, r)
         vicini = [x for x in c if S.distanza_arcsec(x["ra"], x["dec"], x_ra, x_dec) < 3]
         trovati["ztf"] = vicini
-        return (f"{len(r)} punti, {len(oid)} oggetti, {len(c)} candidati · SN 2023ixf "
-                f"{'RITROVATA' if vicini else 'non ritrovata (normale se troppo luminosa per ZTF o senza sorgente sotto)'} · colonne {colonne}")
+        tns = []
+        for x in c:
+            try:
+                tns.append(f"{S.distanza_arcsec(x['ra'], x['dec'], x_ra, x_dec):.0f}\" -> TNS {S.cerca_tns(x['ra'], x['dec'], cfg, 15)}"
+                           f"{' (posizione incerta)' if x.get('contemporanei') else ''}")
+            except Exception as e:               # noqa: BLE001
+                tns.append(f"TNS non controllato: {e}")
+        return (f"{len(r)} punti, {len(oid)} oggetti, {len(c)} candidati {tns} (atteso: 1 candidato, già in TNS come 2023ixf) · "
+                f"colonne {colonne}")
     passo("ZTF DR (IRSA): curve di luce attorno a SN 2023ixf (M101)", ztf)
 
     def gaia():

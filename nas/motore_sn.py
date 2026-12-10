@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.0 - motore di ricerca
+SUPERNOVE 1.1 - motore di ricerca
 =================================
 © 2026 Edoardo Battistel
 
@@ -9,7 +9,7 @@ Cerca supernove "dimenticate" negli archivi pubblici, attorno alle galassie vici
   1. elenco delle galassie da HyperLEDA (velocità, diametro, modulo di distanza);
   2. Pan-STARRS1 DR2 (2010-2014, MAST): tutte le rilevazioni singole nel cono della
      galassia; un candidato è una sorgente vista in almeno 2 notti, in un intervallo
-     di al massimo 700 giorni, e NON vista in altre notti in cui la zona era osservata
+     di al massimo 1200 giorni, e NON vista in altre notti in cui la zona era osservata
      ed era abbastanza luminosa da essere vista;
   3. ZTF DR (dal 2018, IRSA): curve di luce delle sorgenti nel cono; un candidato è
      un unico aumento di luce temporaneo (10-700 giorni) su una curva altrimenti piatta;
@@ -38,9 +38,9 @@ from pathlib import Path
 import numpy as np
 
 NOME_PROGRAMMA = "Supernove"
-VERSIONE = "1.0"
+VERSIONE = "1.1"
 COPYRIGHT = "© 2026 Edoardo Battistel"
-UA = "Supernove/1.0 (amateur astronomy software)"
+UA = "Supernove/1.1 (amateur astronomy software)"
 
 FILE_GALASSIE = "galassie.csv"
 FILE_FATTE = "galassie_fatte.txt"
@@ -254,7 +254,7 @@ def rilevazioni_ps1(ra, dec, raggio_arcsec):
 
 def cerca_ps1(gal, righe, log=None):
     """Candidati Pan-STARRS: sorgenti che compaiono e poi spariscono."""
-    oggetti, notti_campo = {}, {}
+    oggetti, notti_campo, notti_qualsiasi = {}, {}, {}
     for r in righe:
         flux, ef, qf = num(r.get("psfFlux")), num(r.get("psfFluxErr")), num(r.get("psfQfPerfect"), 0)
         t, fid = num(r.get("obsTime")), int(num(r.get("filterID"), 0))
@@ -263,6 +263,7 @@ def cerca_ps1(gal, righe, log=None):
         b = FILTRI_PS1[fid]
         notte = math.floor(t)
         notti_campo.setdefault(b, set()).add(notte)     # la zona è stata osservata quella notte in quel filtro
+        notti_qualsiasi.setdefault(r.get("objID", ""), set()).add(notte)   # anche misure difettose (es. saturate)
         if not (flux > 0 and ef > 0 and flux / ef > 5 and qf >= 0.85):
             continue
         m = -2.5 * math.log10(flux / 3631.0)
@@ -275,7 +276,7 @@ def cerca_ps1(gal, righe, log=None):
         ril.sort()
         tt = np.array([x[0] for x in ril])
         notti = sorted({math.floor(x) for x in tt})
-        if len(notti) < 2 or tt[-1] - tt[0] > 700:      # la coda delle supernove vicine dura mesi
+        if len(notti) < 2 or tt[-1] - tt[0] > 1200:     # le supernove vicine restano visibili fino a 2-3 anni
             continue
         # notti senza rilevazione in cui la sorgente sarebbe stata vista
         senza = []
@@ -283,7 +284,7 @@ def cerca_ps1(gal, righe, log=None):
             picco_b = min(x[2] for x in ril if x[1] == b)
             if picco_b > LIMITE_PS1[b] - 1.0:          # troppo debole: una notte "vuota" non dice niente
                 continue
-            viste_b = {math.floor(x[0]) for x in ril if x[1] == b}
+            viste_b = {math.floor(x[0]) for x in ril if x[1] == b} | notti_qualsiasi.get(oid, set())
             for n in notti_campo.get(b, ()):
                 if n not in viste_b and (n < tt[0] - 1 or n > tt[-1] + 1):
                     senza.append((n, b))
@@ -291,6 +292,10 @@ def cerca_ps1(gal, righe, log=None):
             continue
         prima = [n for n, _ in senza if n < tt[0]]
         dopo = [n for n, _ in senza if n > tt[-1]]
+        # deve spegnersi: ultime rilevazioni almeno 1 mag sotto il picco, oppure notti vuote dopo
+        picco = min(x[2] for x in ril)
+        if not (ril[-1][2] - picco >= 1.0 or len(dopo) >= 2):
+            continue
         ra_c = float(np.median([x[4] for x in ril])); dec_c = float(np.median([x[5] for x in ril]))
         i_p = int(np.argmin([x[2] for x in ril]))
         ultima_nd = max(prima) if prima else None
@@ -306,7 +311,7 @@ def cerca_ps1(gal, righe, log=None):
             "nd_punti": sorted(senza),
             "strumento": "PS1 - GPC1", "gruppo_dati": "Pan-STARRS",
         })
-    return cand
+    return contemporanei(cand)
 
 
 # =============================================================================
@@ -396,7 +401,22 @@ def cerca_ztf(gal, righe, log=None):
             "base_mag": float(23.9 - 2.5 * math.log10(max(base, 1e-6))),
             "strumento": "P48 - ZTF-Cam", "gruppo_dati": "ZTF",
         })
-    return unisci(cand)
+    return contemporanei(unisci(cand))
+
+
+def contemporanei(cand, raggio=20.0):
+    """Più sorgenti vicine che si illuminano nello stesso periodo: un solo evento (la più luminosa),
+    segnalato come 'posizione incerta' (di solito è la luce di un transiente molto luminoso lì accanto)."""
+    tenuti = []
+    for c in sorted(cand, key=lambda c: c["picco_mag"]):
+        for u in tenuti:
+            if (u["fonte"] == c["fonte"] and distanza_arcsec(u["ra"], u["dec"], c["ra"], c["dec"]) < raggio
+                    and c["prima_ril"] <= u["ultima_ril"] and u["prima_ril"] <= c["ultima_ril"]):
+                u["contemporanei"] = u.get("contemporanei", 0) + 1
+                break
+        else:
+            tenuti.append(c)
+    return tenuti
 
 
 def unisci(cand, raggio=2.0):
@@ -469,6 +489,8 @@ def marcatore_tns(cfg):
         return "bot", 'tns_marker{"tns_id":%d,"type":"bot","name":"%s"}' % (int(cfg["tns_bot_id"]), cfg["tns_bot_name"])
     if cfg.get("tns_user_id") and cfg.get("tns_user_name"):
         return "user", 'tns_marker{"tns_id":%d,"type":"user","name":"%s"}' % (int(cfg["tns_user_id"]), cfg["tns_user_name"])
+    if cfg.get("tns_senza_account", True):
+        return "anonimo", UA                       # la ricerca pubblica funziona anche così (provato il 7/11)
     return "", ""
 
 
@@ -498,13 +520,15 @@ def cerca_tns(ra, dec, cfg, raggio=5):
         return sorted(set(nomi))
     par = {"ra": f"{ra:.6f}", "decl": f"{dec:.6f}", "radius": str(raggio), "coords_unit": "arcsec", "format": "csv"}
     r = scarica(URL_TNS_WEB + "?" + urllib.parse.urlencode(par), 60, intestazioni={"User-Agent": marcatore})
+    if r.lstrip()[:1] == b"<":
+        raise ValueError("TNS ha risposto con una pagina HTML invece del CSV")
     righe = leggi_csv(r.decode("utf-8-sig", "replace"))
     return sorted({(x.get("Name") or x.get("name") or "").strip() for x in righe} - {""})
 
 
 def link_tns(ra, dec):
     return URL_TNS_WEB + "?" + urllib.parse.urlencode(
-        {"ra": f"{ra:.6f}", "decl": f"{dec:.6f}", "radius": "5", "coords_unit": "arcsec"})
+        {"ra": f"{ra:.6f}", "decl": f"{dec:.6f}", "radius": "15", "coords_unit": "arcsec"})
 
 
 def link_legacy(ra, dec):
@@ -530,6 +554,8 @@ def qualita(c):
         q -= 25
     if c.get("gaia") == "persistente":
         q -= 15
+    if c.get("contemporanei"):
+        q -= 30
     if c.get("tns_nomi"):
         q -= 30
     return int(max(0, min(100, q)))
@@ -555,6 +581,9 @@ def scheda_tns(c, gal):
         note.append(f"Flux above the quiescent baseline of ZTF object {c['id_fonte']} (baseline {c.get('base_mag', 0):.2f} mag).")
     else:
         note.append(f"PS1 DR2 objID {c['id_fonte']}.")
+    if c.get("contemporanei"):
+        note.append(f"WARNING: {c['contemporanei']} nearby source(s) brightened at the same time: the position may be "
+                    "that of a neighbour contaminated by a brighter transient.")
     note.append("No spectrum available.")
     righe = [
         "TNS AT REPORT - fields for the web form (https://www.wis-tns.org -> Report AT)",
@@ -686,7 +715,7 @@ def analizza_galassia(gal, cfg, log=print):
             continue
         c["nome"] = nome_candidato(c["ra"], c["dec"])
         try:
-            c["tns_nomi"] = cerca_tns(c["ra"], c["dec"], cfg)
+            c["tns_nomi"] = cerca_tns(c["ra"], c["dec"], cfg, 15 if c["fonte"] == "ZTF" or c.get("contemporanei") else 10)
         except Exception as e:                       # noqa: BLE001
             if isinstance(e, ReteAssente):
                 raise
@@ -704,7 +733,7 @@ def analizza_galassia(gal, cfg, log=print):
 # FILE CSV E PAGINA
 # =============================================================================
 CAMPI_CANDIDATI = ["nome", "qualita", "fonte", "galassia", "pgc", "ra", "dec", "scoperta", "picco_mag", "picco_filtro",
-                   "m_ass", "notti", "nd_prima", "nd_dopo", "offset", "nucleare", "gaia", "tns", "cartella", "trovato"]
+                   "m_ass", "notti", "nd_prima", "nd_dopo", "offset", "nucleare", "gaia", "contemporanei", "tns", "cartella", "trovato"]
 
 
 def stato_tns(c):
@@ -718,7 +747,8 @@ def riga_candidato(c, gal, cartella_rel):
             "ra": f"{c['ra']:.6f}", "dec": f"{c['dec']:.6f}", "scoperta": mjd_data(c["prima_ril"], False),
             "picco_mag": f"{c['picco_mag']:.2f}", "picco_filtro": c["picco_filtro"], "m_ass": f"{c['m_ass']:.1f}",
             "notti": c["notti"], "nd_prima": c["nd_prima"], "nd_dopo": c["nd_dopo"], "offset": c["offset"],
-            "nucleare": "sì" if c["nucleare"] else "no", "gaia": c.get("gaia") or "-", "tns": stato_tns(c),
+            "nucleare": "sì" if c["nucleare"] else "no", "gaia": c.get("gaia") or "-",
+            "contemporanei": c.get("contemporanei", 0), "tns": stato_tns(c),
             "cartella": cartella_rel, "trovato": datetime.now().strftime("%Y-%m-%d %H:%M")}
 
 
@@ -777,7 +807,8 @@ def scrivi_pagina(cartella, stato=None):
  <p><b>{_e(r['fonte'])}</b> · galassia <b>{_e(r['galassia'])}</b> (PGC {_e(r['pgc'])}) · prima rilevazione {_e(r['scoperta'])} ·
  picco {_e(r['picco_filtro'])} = {_e(r['picco_mag'])} (M ≈ {_e(r['m_ass'])}) · {_e(r['notti'])} notti ·
  non vista {_e(r['nd_prima'])} notti prima e {_e(r['nd_dopo'])} dopo · a {_e(r['offset'])}″ dal centro
- {'· <b>NUCLEARE</b> (forse nucleo attivo)' if r['nucleare'] == 'sì' else ''} {'· Gaia: sorgente persistente' if r['gaia'] == 'persistente' else ''}</p>
+ {'· <b>NUCLEARE</b> (forse nucleo attivo)' if r['nucleare'] == 'sì' else ''} {'· Gaia: sorgente persistente' if r['gaia'] == 'persistente' else ''}
+ {'· <b>POSIZIONE INCERTA</b> (altre sorgenti vicine accese insieme)' if r.get('contemporanei') not in (None, '', '0') else ''}</p>
  <img src="{_e(r['cartella'])}/curva.png" alt="curva di luce">
  <p class="l"><a href="{_e(r['cartella'])}/tns_report.txt">Scheda per TNS (inglese)</a> ·
  <a href="{_e(link_tns(ra, dec))}">Cerca su TNS</a> · <a href="{_e(link_legacy(ra, dec))}">Legacy Survey</a> ·
@@ -800,7 +831,7 @@ a{{color:#0b5cad}} .l{{font-size:18px}} footer{{margin-top:30px;color:#999;font-
 <h1>Supernove – candidati negli archivi</h1>
 <p class="s">Galassie esaminate: <b>{fatte}</b> su {tot} · candidati: <b>{len(cand)}</b> ({nuovi} non ancora in TNS o da controllare)</p>
 {st}
-<div class="box">Prima di segnalare: apri «Cerca su TNS» (nessun oggetto entro 5″), guarda le immagini Pan-STARRS delle singole notti
+<div class="box">Prima di segnalare: apri «Cerca su TNS» (nessun oggetto entro 10-15″), guarda le immagini Pan-STARRS delle singole notti
 (la sorgente deve esserci nelle notti della curva e mancare nelle altre) e Legacy Survey (oggi non deve esserci una stella).
 Le candidate in grigio sono già in TNS. Una segnalazione al giorno, partendo dalla qualità più alta.</div>
 {''.join(blocchi) if blocchi else '<p>Ancora nessun candidato.</p>'}

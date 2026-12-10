@@ -1,4 +1,4 @@
-SUPERNOVE 1.0 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
+SUPERNOVE 1.1 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
 =======================================================
 © 2026 Edoardo Battistel
 
@@ -15,6 +15,16 @@ vicine (fino a ~85 Mpc), una galassia dopo l'altra:
 Priorità minima: mezzo thread su 8 e al massimo 1 GB di RAM (passa quasi
 tutto il tempo ad aspettare gli archivi). Se manca Internet aspetta e
 riprova; dopo un riavvio riparte dalla galassia a cui era arrivato.
+
+NOVITÀ DELLA 1.1 (7 novembre 2026, dopo la diagnosi sul PC)
+  - Ritrova SN 2012aw (M95) nei dati veri di Pan-STARRS: le supernove vicine
+    restano visibili fino a 2-3 anni (prima il limite era 700 giorni) e le
+    notti con misure saturate non contano più come "notti senza supernova".
+  - Due sorgenti vicine che si accendono insieme (luce di un transiente molto
+    luminoso lì accanto, come SN 2023ixf in M101) = un solo evento, segnato
+    "POSIZIONE INCERTA".
+  - Controllo dei doppioni su TNS anche senza account (ricerca pubblica),
+    entro 10" (15" per ZTF).
 
 1. COPIA I FILE SUL NAS
 -----------------------
@@ -46,7 +56,7 @@ riprova; dopo un riavvio riparte dalla galassia a cui era arrivato.
 
 4. PRIMA DI SEGNALARE UN CANDIDATO A TNS
 ----------------------------------------
-  1) "Cerca su TNS": non ci deve essere nessun oggetto entro 5".
+  1) "Cerca su TNS": non ci deve essere nessun oggetto entro 10-15".
   2) "Immagini Pan-STARRS": nelle pose delle notti della curva la sorgente
      c'è, nelle altre no (attenzione a riflessi e stelle luminose vicine).
   3) "Legacy Survey": oggi in quel punto non ci deve essere una stella.
@@ -61,9 +71,9 @@ riprova; dopo un riavvio riparte dalla galassia a cui era arrivato.
   "vel_max": 6000        galassie fino a 6000 km/s (~85 Mpc)
   "logd25_min": 1.0      solo galassie di almeno 1 primo d'arco
   "ps1", "ztf": true     fonti da usare
-  "tns_user_id", "tns_user_name"   dal tuo profilo TNS: servono per il
-                         controllo automatico dei doppioni (senza, i
-                         candidati restano "da controllare")
+  "tns_user_id", "tns_user_name"   dal tuo profilo TNS: facoltativi, il
+                         controllo dei doppioni funziona anche senza
+                         (ricerca pubblica, "tns_senza_account": true)
   "tns_bot_id", "tns_bot_name", "tns_api_key"   in alternativa, i dati del bot
   Dopo una modifica: app Docker -> Container -> supernove -> Riavvia.
   Per allargare la ricerca a galassie più lontane: aumenta vel_max,
