@@ -1,4 +1,4 @@
-SUPERNOVE 1.1 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
+SUPERNOVE 1.2 - SERVIZIO PER IL NAS UGREEN (DXP4800 GT)
 =======================================================
 © 2026 Edoardo Battistel
 
@@ -15,6 +15,13 @@ vicine (fino a ~85 Mpc), una galassia dopo l'altra:
 Priorità minima: mezzo thread su 8 e al massimo 1 GB di RAM (passa quasi
 tutto il tempo ad aspettare gli archivi). Se manca Internet aspetta e
 riprova; dopo un riavvio riparte dalla galassia a cui era arrivato.
+
+NOVITÀ DELLA 1.2 (7 novembre 2026)
+  - Almeno 8 secondi tra due ricerche su TNS (con la 1.1 TNS rispondeva
+    "troppe richieste" se arrivavano 3 ricerche in un secondo).
+  - Diagnosi 1.1 sul PC superata: SN 2012aw ritrovata in Pan-STARRS (ultima
+    notte senza: 13/3/2012, scoperta ufficiale 16/3/2012), il candidato ZTF
+    vicino a M101 riconosciuto da TNS come SN 2023ixf.
 
 NOVITÀ DELLA 1.1 (7 novembre 2026, dopo la diagnosi sul PC)
   - Ritrova SN 2012aw (M95) nei dati veri di Pan-STARRS: le supernove vicine

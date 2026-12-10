@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.1 - SERVIZIO PER IL NAS (senza finestra)
+SUPERNOVE 1.2 - SERVIZIO PER IL NAS (senza finestra)
 ====================================================
 © 2026 Edoardo Battistel
 
@@ -428,12 +428,6 @@ def diagnosi(cartella):
         passo(f"TNS ({tipo}): SN 2012aw", lambda: f"nomi trovati: {S.cerca_tns(sn_ra, sn_dec, cfg)} (atteso 2012aw)")
     else:
         scrivi("[--] TNS: non configurato (manca ID e nome utente o bot in sn_config.json) - controllo saltato")
-
-    def tns_anonimo():
-        par = {"ra": f"{sn_ra:.5f}", "decl": f"{sn_dec:.5f}", "radius": "5", "coords_unit": "arcsec", "format": "csv"}
-        d = S.scarica(S.URL_TNS_WEB + "?" + S.urllib.parse.urlencode(par), 60, tentativi=1)
-        return f"{len(d)} byte · contiene 2012aw: {'sì' if b'2012aw' in d else 'no'}"
-    passo("TNS: ricerca senza identificativo (solo per sapere se è permessa)", tns_anonimo)
 
     def legacy():
         j = S.immagine_legacy(sn_ra, sn_dec)

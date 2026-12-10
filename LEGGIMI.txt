@@ -1,4 +1,4 @@
-SUPERNOVE 1.1
+SUPERNOVE 1.2
 =============
 © 2026 Edoardo Battistel
 
@@ -7,7 +7,7 @@ attorno alle galassie vicine. Gira sul NAS: istruzioni in nas/LEGGIMI_NAS.txt.
 
 PRIMA DI METTERLO SUL NAS - DUE PROVE SUL PC
 --------------------------------------------
-  cd ~/Claude/Astropy/programma_supernove/versione_1.1/nas
+  cd ~/Claude/Astropy/programma_supernove/versione_1.2/nas
 
   1) Prova senza rete (dati simulati, pochi secondi):
        python3 servizio_sn.py --prova

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SUPERNOVE 1.1 - motore di ricerca
+SUPERNOVE 1.2 - motore di ricerca
 =================================
 © 2026 Edoardo Battistel
 
@@ -38,9 +38,9 @@ from pathlib import Path
 import numpy as np
 
 NOME_PROGRAMMA = "Supernove"
-VERSIONE = "1.1"
+VERSIONE = "1.2"
 COPYRIGHT = "© 2026 Edoardo Battistel"
-UA = "Supernove/1.1 (amateur astronomy software)"
+UA = "Supernove/1.2 (amateur astronomy software)"
 
 FILE_GALASSIE = "galassie.csv"
 FILE_FATTE = "galassie_fatte.txt"
@@ -81,7 +81,7 @@ def errore_di_rete(e):
     return isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError, OSError))
 
 
-def scarica(url, timeout=90, dati=None, intestazioni=None, tentativi=3, pausa=20):
+def scarica(url, timeout=90, dati=None, intestazioni=None, tentativi=3, pausa=30):
     """Scarica un URL; dopo 'tentativi' errori di rete solleva ReteAssente."""
     testa = {"User-Agent": UA}
     testa.update(intestazioni or {})
@@ -506,11 +506,25 @@ def _nomi_json(x, out):
             _nomi_json(v, out)
 
 
+_ultimo_tns = [0.0]
+PAUSA_TNS = 8.0          # secondi tra due richieste a TNS (1.1: "429 Too Many Requests" con 3 richieste in 1 s)
+
+
 def cerca_tns(ra, dec, cfg, raggio=5):
     """Lista dei nomi TNS entro 'raggio' arcsec, oppure None se non è possibile controllare."""
     tipo, marcatore = marcatore_tns(cfg)
     if not tipo:
         return None
+    attesa = _ultimo_tns[0] + PAUSA_TNS - time.time()
+    if attesa > 0:
+        time.sleep(attesa)
+    try:
+        return _cerca_tns(ra, dec, cfg, raggio, tipo, marcatore)
+    finally:
+        _ultimo_tns[0] = time.time()
+
+
+def _cerca_tns(ra, dec, cfg, raggio, tipo, marcatore):
     if tipo == "bot":
         dati = {"api_key": cfg["tns_api_key"],
                 "data": json.dumps({"ra": f"{ra:.6f}", "dec": f"{dec:.6f}", "radius": str(raggio), "units": "arcsec"})}
